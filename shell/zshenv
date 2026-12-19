@@ -1,0 +1,9 @@
+# Kullanıcının kendi zsh ayarlarına geri döner, ardından kancaları ekler.
+if [[ -n "${CMDNEMO_ZDOTDIR+x}" ]]; then
+  export ZDOTDIR="$CMDNEMO_ZDOTDIR"
+  unset CMDNEMO_ZDOTDIR
+else
+  unset ZDOTDIR
+fi
+[[ -r "${ZDOTDIR-$HOME}/.zshenv" ]] && source "${ZDOTDIR-$HOME}/.zshenv"
+[[ -o interactive && -n "$CMDNEMO_DIR" ]] && source "$CMDNEMO_DIR/cmdnemo.zsh"

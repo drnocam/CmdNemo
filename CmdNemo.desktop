@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CmdNemo
+GenericName=Terminal
+Comment=The terminal that remembers your commands
+Comment[tr]=Komutlarını senin yerine hatırlayan terminal
+Exec=CmdNemo
+Icon=CmdNemo
+Categories=System;TerminalEmulator;
+StartupWMClass=CmdNemo

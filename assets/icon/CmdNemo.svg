@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Komut istemi (>) ve yer imi biçiminde blok imleç: hatırlanan komut. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#17786f"/>
+      <stop offset="1" stop-color="#0a4350"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8a5c"/>
+      <stop offset="1" stop-color="#f4553d"/>
+    </linearGradient>
+    <clipPath id="clip"><rect x="24" y="24" width="464" height="464" rx="108"/></clipPath>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect x="24" y="24" width="464" height="464" fill="#062f39"/>
+    <rect x="24" y="24" width="464" height="452" rx="108" fill="url(#tile)"/>
+    <!-- İşaretlerin sağ alta düşen düz gölgesi -->
+    <g fill="#07333d" opacity=".42">
+      <path d="M128 372 L244 256 L500 512 H268 Z"/>
+      <path d="M392 140 L620 368 V600 H500 L288 364 Z"/>
+    </g>
+  </g>
+  <path d="M128 164 L220 256 L128 348" fill="none" stroke="#fff4e2" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M302 137 H378 A18 18 0 0 1 396 155 V361 A12 12 0 0 1 375.500 369.500 L340 334 L304.500 369.500 A12 12 0 0 1 284 361 V155 A18 18 0 0 1 302 137 Z" fill="url(#mark)"/>
+  <path d="M302 137 H378 A18 18 0 0 1 396 155 V163 A18 18 0 0 0 378 145 H302 A18 18 0 0 0 284 163 V155 A18 18 0 0 1 302 137 Z" fill="#ffc3a1"/>
+</svg>

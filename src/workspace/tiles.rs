@@ -1,0 +1,509 @@
+//! Orta alan: oturumun terminal sekmeleri ve döşemesi.
+
+use gpui_kit::{
+    assets::IconName as Lucide,
+    component::{
+        ActiveTheme as _, Icon, IconName, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        menu::{ContextMenuExt as _, PopupMenuItem},
+        popover::Popover,
+        resizable::{h_resizable, resizable_panel, v_resizable},
+        v_flex,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+
+use super::{
+    NewSession, NewTerminal, Target, Workspace,
+    model::{Session, Terminal, short_path},
+};
+use crate::{i18n::tr, layout};
+
+/// Sürüklenen terminal; aynı zamanda imlecin yanındaki etiket.
+#[derive(Clone)]
+struct Dragged {
+    id: i64,
+    label: SharedString,
+}
+
+impl Render for Dragged {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .rounded(cx.theme().radius)
+            .bg(cx.theme().popover)
+            .text_color(cx.theme().popover_foreground)
+            .border_1()
+            .border_color(cx.theme().primary)
+            .text_sm()
+            .child(self.label.clone())
+    }
+}
+
+impl Workspace {
+    fn status_icon(terminal: &Terminal, active: bool, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        // Dönen simge yok: ajanların başlıktaki kendi çalışma işaretini bastırırdı.
+        Icon::new(IconName::SquareTerminal)
+            .xsmall()
+            .text_color(if terminal.running(cx).is_some() {
+                theme.success
+            } else if terminal.failed(cx) {
+                theme.danger
+            } else if active {
+                theme.primary
+            } else {
+                theme.muted_foreground
+            })
+            .into_any_element()
+    }
+
+    fn number(session: &Session, id: i64, cx: &App) -> impl IntoElement {
+        let ix = session.terminals.iter().position(|t| t.id == id);
+        div()
+            .flex_none()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(ix.map_or(0, |ix| ix + 1).to_string())
+    }
+
+    fn render_tab(
+        &self,
+        session: &Session,
+        terminal: &Terminal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = terminal.id;
+        let theme = cx.theme();
+        let active = session.layout.focused() == Some(id);
+        let visible = session.layout.is_visible(id);
+        let label = terminal.label(cx);
+        let group = SharedString::from(format!("terminal-tab-{id}"));
+        let dragged = Dragged {
+            id,
+            label: label.clone(),
+        };
+        let mut hint = short_path(&terminal.cwd);
+        if !terminal.last_command.is_empty() {
+            let line = terminal.last_command.lines().next().unwrap_or_default();
+            let line: String = line.chars().take(80).collect();
+            hint = format!("{hint}\n{}", tr!("terminal.last_command", line = line));
+        }
+        let this = cx.entity();
+
+        h_flex()
+            .id(group.clone())
+            .test_support()
+            .group(group.clone())
+            .flex_none()
+            .h_7()
+            .max_w(px(220.))
+            .pl_2()
+            .pr_1()
+            .gap_1p5()
+            .rounded(theme.radius)
+            .cursor_pointer()
+            .text_sm()
+            .text_color(theme.muted_foreground)
+            .hover(|el| el.bg(theme.accent.opacity(0.6)))
+            // Ekranda duran terminaller, arkadakilerden ayırt edilsin.
+            .when(visible, |el| el.text_color(theme.foreground))
+            .when(active, |el| el.bg(theme.accent))
+            .child(
+                div()
+                    .flex_none()
+                    .child(Self::status_icon(terminal, active, cx)),
+            )
+            // Alt+sayı kısayolundaki sıra; adsız terminalleri de ayırt eder.
+            .child(Self::number(session, id, cx))
+            .child(div().min_w_0().truncate().child(label))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .when(!active, |el| {
+                        el.invisible().group_hover(group, |el| el.visible())
+                    })
+                    .child(
+                        Button::new("folder")
+                            .icon(IconName::Folder)
+                            .ghost()
+                            .xsmall()
+                            .tooltip(tr!("terminal.folder_hint"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.pick_folder(id, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("close")
+                            .icon(IconName::Close)
+                            .ghost()
+                            .xsmall()
+                            .tooltip(tr!("terminal.close_hint"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.close_terminal(id, window, cx);
+                            })),
+                    ),
+            )
+            .tooltip(move |window, cx| {
+                gpui_kit::component::tooltip::Tooltip::new(hint.clone()).build(window, cx)
+            })
+            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.click_count() == 2 {
+                    this.rename(Target::Terminal(id), window, cx);
+                } else {
+                    this.show_terminal(id, window, cx);
+                }
+            }))
+            .context_menu(move |menu, _, _| {
+                let (rename, close) = (this.clone(), this.clone());
+                menu.item(PopupMenuItem::new(tr!("common.rename")).on_click(
+                    move |_, window, cx| {
+                        rename.update(cx, |this, cx| this.rename(Target::Terminal(id), window, cx))
+                    },
+                ))
+                .item(
+                    PopupMenuItem::new(tr!("terminal.close")).on_click(move |_, window, cx| {
+                        close.update(cx, |this, cx| this.close_terminal(id, window, cx))
+                    }),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// Satır × sütun seçimi: fareyle üzerinden geçilen kareler seçilir.
+    fn render_grid_picker(&self, session: &Session, cx: &mut Context<Self>) -> impl IntoElement {
+        let (rows, cols) = (session.layout.rows(), session.layout.cols());
+        let this = cx.entity();
+        Popover::new("grid-picker")
+            .anchor(Anchor::TopRight)
+            .trigger(
+                Button::new("grid")
+                    .icon(Lucide::LayoutGrid)
+                    .ghost()
+                    .small()
+                    .label(format!("{rows}×{cols}"))
+                    .tooltip(tr!("terminal.grid_hint")),
+            )
+            .on_open_change(cx.listener(|this, _: &bool, _, cx| {
+                this.grid_hover = None;
+                cx.notify();
+            }))
+            .content(move |_, _, cx| {
+                let popover = cx.entity();
+                let theme = cx.theme();
+                let (shown_rows, shown_cols) = this.read(cx).grid_hover.unwrap_or((rows, cols));
+                v_flex()
+                    .w(px(190.))
+                    .gap_2()
+                    .text_sm()
+                    .child(tr!(
+                        "terminal.grid_size",
+                        rows = shown_rows,
+                        cols = shown_cols
+                    ))
+                    .child(v_flex().gap_1().children((1..=layout::MAX).map(|row| {
+                        h_flex().gap_1().children((1..=layout::MAX).map(|col| {
+                            let on = row <= shown_rows && col <= shown_cols;
+                            let (hover, click) = (this.clone(), this.clone());
+                            let popover = popover.clone();
+                            div()
+                                .id(("grid-cell", row * 10 + col))
+                                .test_support()
+                                .w(px(60.))
+                                .h(px(36.))
+                                .rounded(theme.radius)
+                                .border_1()
+                                .border_color(if on { theme.primary } else { theme.border })
+                                .when(on, |el| el.bg(theme.primary.opacity(0.25)))
+                                .cursor_pointer()
+                                .on_hover(move |hovered, _, cx| {
+                                    if *hovered {
+                                        hover.update(cx, |this, cx| {
+                                            this.grid_hover = Some((row, col));
+                                            cx.notify();
+                                        })
+                                    }
+                                })
+                                .on_click(move |_, window, cx| {
+                                    popover.update(cx, |state, cx| state.dismiss(window, cx));
+                                    click
+                                        .update(cx, |this, cx| this.set_grid(row, col, window, cx));
+                                })
+                        }))
+                    })))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(tr!("terminal.grid_help")),
+                    )
+            })
+    }
+
+    fn render_tabs(&self, session: &Session, cx: &mut Context<Self>) -> impl IntoElement {
+        let tabs: Vec<_> = session
+            .terminals
+            .iter()
+            .map(|terminal| self.render_tab(session, terminal, cx))
+            .collect();
+        h_flex()
+            .flex_none()
+            .w_full()
+            .p_1()
+            .gap_1()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                h_flex()
+                    .id("terminal-tabs")
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .overflow_x_scroll()
+                    .children(tabs)
+                    .child(
+                        Button::new("new-terminal")
+                            .icon(IconName::Plus)
+                            .ghost()
+                            .small()
+                            .tooltip(tr!("terminal.new_hint"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.new_terminal(&NewTerminal, window, cx)
+                            })),
+                    ),
+            )
+            .child(self.render_grid_picker(session, cx))
+    }
+
+    /// Boş göz: yeni terminal aç ya da arkadaki bir terminali buraya al.
+    fn render_empty_slot(
+        &self,
+        session: &Session,
+        slot: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let waiting: Vec<_> = session
+            .terminals
+            .iter()
+            .filter(|t| !session.layout.is_visible(t.id))
+            .map(|t| (t.id, t.label(cx)))
+            .collect();
+        v_flex()
+            .id("empty-slot")
+            .size_full()
+            .p_3()
+            .gap_2()
+            .items_center()
+            .justify_center()
+            .overflow_y_scroll()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(
+                Button::new("slot-new")
+                    .outline()
+                    .small()
+                    .icon(IconName::Plus)
+                    .label(tr!("terminal.new"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.focus_slot(slot, cx);
+                        this.new_terminal(&NewTerminal, window, cx);
+                    })),
+            )
+            .when(!waiting.is_empty(), |el| {
+                el.child(tr!("terminal.move_here"))
+                    .children(waiting.into_iter().map(|(id, label)| {
+                        Button::new(("slot-take", id as usize))
+                            .ghost()
+                            .small()
+                            .label(label)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.place_terminal(id, slot, window, cx)
+                            }))
+                    }))
+            })
+            .into_any_element()
+    }
+
+    fn render_slot(&self, session: &Session, slot: usize, cx: &mut Context<Self>) -> AnyElement {
+        let tiled = session.layout.slots().len() > 1;
+        let active = session.layout.active() == slot;
+        let terminal = session.layout.slots()[slot].and_then(|id| session.terminal(id));
+        let body = match terminal {
+            None => self.render_empty_slot(session, slot, cx),
+            Some(terminal) => match (&terminal.live, &terminal.error) {
+                (Some(live), _) => live.view.clone().into_any_element(),
+                (None, Some(error)) => v_flex()
+                    .size_full()
+                    .p_3()
+                    .gap_2()
+                    .items_center()
+                    .justify_center()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(error.clone())
+                    .child({
+                        let id = terminal.id;
+                        Button::new("retry")
+                            .outline()
+                            .small()
+                            .label(tr!("terminal.retry"))
+                            .on_click(cx.listener(move |this, _, _, cx| this.retry(id, cx)))
+                    })
+                    .into_any_element(),
+                (None, None) => {
+                    // Kabuk, gözün gerçek boyutu bilinince başlar.
+                    let id = terminal.id;
+                    let this = cx.entity();
+                    canvas(
+                        move |bounds, window, cx| {
+                            window.defer(cx, move |window, cx| {
+                                this.update(cx, |this, cx| {
+                                    this.start_terminal(id, bounds.size, window, cx)
+                                })
+                            });
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .size_full()
+                    .into_any_element()
+                }
+            },
+        };
+        let theme = cx.theme();
+        let header = terminal.filter(|_| tiled).map(|terminal| {
+            let label = terminal.label(cx);
+            let dragged = Dragged {
+                id: terminal.id,
+                label: label.clone(),
+            };
+            let id = terminal.id;
+            h_flex()
+                .id("slot-header")
+                .flex_none()
+                .w_full()
+                .px_2()
+                .py_0p5()
+                .gap_1p5()
+                .text_xs()
+                .bg(if active { theme.accent } else { theme.muted })
+                .text_color(if active {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                })
+                .cursor_grab()
+                .child(Self::status_icon(terminal, active, cx))
+                .child(Self::number(session, id, cx))
+                .child(div().min_w_0().truncate().child(label))
+                .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if event.click_count() == 2 {
+                        this.rename(Target::Terminal(id), window, cx);
+                    } else {
+                        this.show_terminal(id, window, cx);
+                    }
+                }))
+        });
+        let drop_color = theme.primary;
+        v_flex()
+            .id(("slot", slot))
+            .test_support()
+            .size_full()
+            .when(tiled, |el| {
+                el.border_1().border_color(if active {
+                    theme.primary
+                } else {
+                    transparent_black()
+                })
+            })
+            .children(header)
+            .child(div().flex_1().min_h_0().w_full().child(body))
+            .drag_over::<Dragged>(move |style, _, _, _| style.border_2().border_color(drop_color))
+            .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| {
+                this.place_terminal(dragged.id, slot, window, cx)
+            }))
+            .into_any_element()
+    }
+
+    fn render_grid(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
+        let (rows, cols) = (session.layout.rows(), session.layout.cols());
+        // Kimlikte boyut da var: düzen değişince ayırıcılar eşit bölünmüş başlar.
+        let name =
+            |row: usize| SharedString::from(format!("grid-{}-{rows}x{cols}-{row}", session.id));
+        if rows * cols == 1 {
+            return self.render_slot(session, 0, cx);
+        }
+        v_resizable(name(0))
+            .children((0..rows).map(|row| {
+                resizable_panel().size_range(px(60.)..Pixels::MAX).child(
+                    h_resizable(name(row + 1)).children((0..cols).map(|col| {
+                        resizable_panel()
+                            .size_range(px(80.)..Pixels::MAX)
+                            .child(self.render_slot(session, row * cols + col, cx))
+                    })),
+                )
+            }))
+            .into_any_element()
+    }
+
+    pub(super) fn render_center(&self, cx: &mut Context<Self>) -> AnyElement {
+        let blank = |message: SharedString| {
+            v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(message)
+        };
+        let Some(session) = self.selected_session() else {
+            let message = if self.sessions.is_empty() {
+                tr!("session.none")
+            } else {
+                tr!("session.pick")
+            };
+            return blank(message)
+                .child(
+                    Button::new("first-session")
+                        .primary()
+                        .icon(IconName::Plus)
+                        .label(tr!("session.new"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.new_session(&NewSession, window, cx)
+                        })),
+                )
+                .into_any_element();
+        };
+        if !session.open {
+            let id = session.id;
+            return blank(tr!("session.is_closed", name = session.name))
+                .child(
+                    Button::new("reopen-session")
+                        .primary()
+                        .label(tr!("session.reopen"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_session(id, window, cx)
+                        })),
+                )
+                .into_any_element();
+        }
+        v_flex()
+            .size_full()
+            .child(self.render_tabs(session, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(self.render_grid(session, cx)),
+            )
+            .into_any_element()
+    }
+}

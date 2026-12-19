@@ -1,0 +1,1166 @@
+//! Ana pencere: solda oturumlar, ortada seçili oturumun terminalleri, sağda
+//! komutlar. Oturum değişiklikleri anında veritabanına yazılır.
+
+mod model;
+mod sidebar;
+mod tiles;
+
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+use gpui_kit::{
+    component::{
+        ActiveTheme as _, IconName, Sizable as _, TitleBar, WindowExt as _,
+        button::{Button, ButtonVariant, ButtonVariants as _},
+        dialog::DialogFooter,
+        h_flex,
+        input::{Input, InputState},
+        notification::Notification,
+        resizable::{h_resizable, resizable_panel},
+        v_flex,
+    },
+    *,
+};
+
+use crate::{
+    about,
+    db::{SessionRow, TerminalRow},
+    i18n::tr,
+    layout::Layout,
+    library::Library,
+    panel::{CommandPanel, PanelEvent},
+    settings,
+    shell::Integration,
+    template,
+    terminal::{TerminalEvent, TerminalView},
+    theme,
+};
+use model::{Live, Session, Terminal};
+
+actions!(
+    workspace,
+    [
+        NewSession,
+        NextSession,
+        PreviousSession,
+        NewTerminal,
+        CloseTerminal,
+        NextTerminal,
+        PreviousTerminal,
+        ToggleSessions,
+        ToggleCommands,
+        SearchCommands,
+        NewCommand,
+        OpenSettings,
+        ZoomIn,
+        ZoomOut,
+        ZoomReset
+    ]
+);
+
+/// Alt+1…9: sıradaki terminale geç.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct ActivateTerminal(pub usize);
+
+const CONTEXT: &str = "Workspace";
+const LEFT_WIDTH: f32 = 220.;
+const RIGHT_WIDTH: f32 = 340.;
+/// Bu kadar süre boşta ve görünmez kalan terminalin eski çıktısı bırakılır.
+const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
+const IDLE_CHECK: Duration = Duration::from_secs(60);
+/// Kabuk istemi yazdıktan sonra satır düzenleyicisinin hazır olması için.
+const SHELL_READY: Duration = Duration::from_millis(150);
+
+pub fn init(cx: &mut App) {
+    let context = Some(CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("ctrl-shift-o", NewSession, context),
+        KeyBinding::new("ctrl-shift-pagedown", NextSession, context),
+        KeyBinding::new("ctrl-shift-pageup", PreviousSession, context),
+        KeyBinding::new("ctrl-shift-t", NewTerminal, context),
+        KeyBinding::new("ctrl-shift-w", CloseTerminal, context),
+        KeyBinding::new("ctrl-tab", NextTerminal, context),
+        KeyBinding::new("ctrl-shift-tab", PreviousTerminal, context),
+        KeyBinding::new("ctrl-shift-b", ToggleSessions, context),
+        KeyBinding::new("ctrl-shift-e", ToggleCommands, context),
+        KeyBinding::new("ctrl-shift-f", SearchCommands, context),
+        KeyBinding::new("ctrl-shift-n", NewCommand, context),
+        KeyBinding::new("ctrl-,", OpenSettings, context),
+        KeyBinding::new("ctrl-=", ZoomIn, context),
+        KeyBinding::new("ctrl-+", ZoomIn, context),
+        KeyBinding::new("ctrl--", ZoomOut, context),
+        KeyBinding::new("ctrl-0", ZoomReset, context),
+    ]);
+    let digits = [
+        "alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9",
+    ];
+    cx.bind_keys(
+        digits
+            .into_iter()
+            .enumerate()
+            .map(|(ix, keys)| KeyBinding::new(keys, ActivateTerminal(ix), context)),
+    );
+}
+
+/// Yeniden adlandırılan kayıt.
+#[derive(Clone, Copy)]
+enum Target {
+    Session(i64),
+    Terminal(i64),
+}
+
+pub struct Workspace {
+    library: Entity<Library>,
+    panel: Entity<CommandPanel>,
+    integration: Option<Integration>,
+    sessions: Vec<Session>,
+    selected: Option<i64>,
+    /// Her kabuğa süreç boyunca benzersiz numara; kanca borusunun adıdır.
+    next_run: u64,
+    /// Odak, kabuğu başlayınca bu terminale verilecek.
+    focus_when_started: Option<i64>,
+    /// Düzen seçicide farenin üzerinde olduğu (satır, sütun).
+    grid_hover: Option<(usize, usize)>,
+    show_left: bool,
+    show_right: bool,
+    /// Açılıştaki genişlikler; sonrasını yeniden boyutlandırma bileşeni tutar.
+    widths: (f32, f32),
+    focus: FocusHandle,
+    _panel: Subscription,
+    _idle: Task<()>,
+}
+
+impl Workspace {
+    pub fn new(
+        library: Entity<Library>,
+        integration: Option<Integration>,
+        stored: (Vec<SessionRow>, Vec<TerminalRow>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let panel = cx.new(|cx| CommandPanel::new(library.clone(), window, cx));
+        let subscription =
+            cx.subscribe_in(&panel, window, |this, _, event, window, cx| match event {
+                PanelEvent::Send { command, run } => this.send(command, *run, window, cx),
+                PanelEvent::FocusTerminal => this.focus_active(window, cx),
+            });
+        let idle = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(IDLE_CHECK).await;
+                if this.update(cx, |this, cx| this.trim_idle(cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        let settings = library.read(cx);
+        let width = |key: &str, default: f32| {
+            settings
+                .setting(key)
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        let mut this = Self {
+            show_left: settings.setting("show_left") != Some("false"),
+            show_right: settings.setting("show_right") != Some("false"),
+            widths: (
+                width("left_width", LEFT_WIDTH),
+                width("right_width", RIGHT_WIDTH),
+            ),
+            library,
+            panel,
+            integration,
+            sessions: model::load(stored.0, stored.1),
+            selected: None,
+            next_run: 1,
+            focus_when_started: None,
+            grid_hover: None,
+            focus: cx.focus_handle(),
+            _panel: subscription,
+            _idle: idle,
+        };
+        // İlk kurulumda boş pencere yerine çalışır bir terminal karşılasın.
+        if this.sessions.is_empty() {
+            this.new_session(&NewSession, window, cx);
+        } else {
+            this.focus.focus(window, cx);
+        }
+        this
+    }
+
+    // ---- Erişim ve kayıt ----
+
+    fn selected_session(&self) -> Option<&Session> {
+        self.session(self.selected?)
+    }
+
+    fn session(&self, id: i64) -> Option<&Session> {
+        self.sessions.iter().find(|s| s.id == id)
+    }
+
+    fn session_mut(&mut self, id: i64) -> Option<&mut Session> {
+        self.sessions.iter_mut().find(|s| s.id == id)
+    }
+
+    fn session_of(&self, terminal: i64) -> Option<&Session> {
+        self.sessions
+            .iter()
+            .find(|s| s.terminal(terminal).is_some())
+    }
+
+    fn terminal(&self, id: i64) -> Option<&Terminal> {
+        self.session_of(id)?.terminal(id)
+    }
+
+    fn terminal_mut(&mut self, id: i64) -> Option<&mut Terminal> {
+        self.sessions
+            .iter_mut()
+            .flat_map(|s| &mut s.terminals)
+            .find(|t| t.id == id)
+    }
+
+    /// Seçili oturumun etkin terminali.
+    fn active_terminal(&self) -> Option<&Terminal> {
+        let session = self.selected_session().filter(|s| s.open)?;
+        session.terminal(session.layout.focused()?)
+    }
+
+    fn store_session(&self, id: i64, cx: &App) {
+        if let Some(session) = self.session(id) {
+            self.library.read(cx).put_session(SessionRow {
+                id,
+                name: session.name.clone(),
+                // Sıra açılış sırasıdır; kimlikler hep arttığından silmeler onu bozmaz.
+                position: id,
+                layout: session.layout.to_string(),
+            });
+        }
+    }
+
+    fn store_terminal(&self, id: i64, cx: &App) {
+        let Some(session) = self.session_of(id) else {
+            return;
+        };
+        if let Some(terminal) = session.terminal(id) {
+            self.library.read(cx).put_terminal(TerminalRow {
+                id,
+                session_id: session.id,
+                name: terminal.name.clone(),
+                cwd: terminal.cwd.to_string_lossy().into_owned(),
+                last_command: terminal.last_command.clone(),
+                position: id,
+            });
+        }
+    }
+
+    // ---- Oturumlar ----
+
+    fn select(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.selected = Some(id);
+        let name = self.session(id).map(|s| s.name.clone().into());
+        self.panel.update(cx, |panel, cx| {
+            panel.set_session(name.map(|name| (id, name)), cx)
+        });
+        cx.notify();
+    }
+
+    fn open_session(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
+        if session.terminals.is_empty() {
+            session.open = true;
+            self.select(id, cx);
+            self.add_terminal(id, home(), window, cx);
+            return;
+        }
+        if !session.open {
+            session.open = true;
+            for terminal in &mut session.terminals {
+                terminal.error = None;
+            }
+        }
+        if session.layout.focused().is_none() {
+            let order = session.order();
+            let shown = order
+                .iter()
+                .find(|id| session.layout.is_visible(**id))
+                .unwrap_or(&order[0]);
+            session.layout.show(*shown);
+        }
+        self.select(id, cx);
+        self.focus_active(window, cx);
+    }
+
+    fn new_session(&mut self, _: &NewSession, window: &mut Window, cx: &mut Context<Self>) {
+        let cwd = self.active_terminal().map_or_else(home, |t| t.cwd.clone());
+        let id = 1 + self.sessions.iter().map(|s| s.id).max().unwrap_or(0);
+        let name = (1..)
+            .map(|n| tr!("session.default_name", n = n).to_string())
+            .find(|name| self.sessions.iter().all(|s| s.name != *name))
+            .unwrap_or_default();
+        self.sessions.push(Session {
+            id,
+            name,
+            open: true,
+            layout: Layout::default(),
+            terminals: Vec::new(),
+        });
+        self.store_session(id, cx);
+        self.select(id, cx);
+        self.add_terminal(id, cwd, window, cx);
+    }
+
+    fn cycle_session(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // Yalnız açık oturumlar: kapalı olanı açmak kullanıcının kararıdır.
+        let open: Vec<i64> = self
+            .sessions
+            .iter()
+            .filter(|s| s.open)
+            .map(|s| s.id)
+            .collect();
+        if let Some(id) = neighbour(&open, self.selected, forward) {
+            self.open_session(id, window, cx);
+        }
+    }
+
+    /// Terminalleri sonlandırır; kayıt, sekmeler ve geçmiş kalır.
+    fn close_session(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session(id).filter(|s| s.open) else {
+            return;
+        };
+        let running = session.running(cx);
+        if running.is_empty() {
+            self.end_session(id, window, cx);
+            return;
+        }
+        let title = tr!("session.close_title", name = session.name);
+        let text = tr!("session.close_text", commands = running.join(", "));
+        self.confirm(
+            title,
+            text,
+            tr!("session.close"),
+            window,
+            cx,
+            move |this, window, cx| this.end_session(id, window, cx),
+        );
+    }
+
+    fn end_session(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(session) = self.session_mut(id) {
+            session.open = false;
+            for terminal in &mut session.terminals {
+                terminal.live = None;
+                terminal.queued = None;
+                terminal.idle_since = None;
+            }
+        }
+        if self.selected == Some(id) {
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn delete_session(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session(id) else {
+            return;
+        };
+        let title = tr!("session.delete_title", name = session.name);
+        let text = tr!("session.delete_text");
+        self.confirm(
+            title,
+            text,
+            tr!("session.delete"),
+            window,
+            cx,
+            move |this, window, cx| {
+                this.end_session(id, window, cx);
+                this.sessions.retain(|s| s.id != id);
+                this.library.read(cx).delete_session(id);
+                if this.selected == Some(id) {
+                    this.selected = None;
+                    this.panel
+                        .update(cx, |panel, cx| panel.set_session(None, cx));
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    // ---- Terminaller ----
+
+    /// Yeni terminal, etkin terminalin klasöründe açılır.
+    fn new_terminal(&mut self, _: &NewTerminal, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.selected_session().filter(|s| s.open) else {
+            match self.selected {
+                Some(id) => self.open_session(id, window, cx),
+                None => self.new_session(&NewSession, window, cx),
+            }
+            return;
+        };
+        let id = session.id;
+        let cwd = self
+            .active_terminal()
+            .or(session.terminals.last())
+            .map_or_else(home, |t| t.cwd.clone());
+        self.add_terminal(id, cwd, window, cx);
+    }
+
+    fn add_terminal(
+        &mut self,
+        session: i64,
+        cwd: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = 1 + self
+            .sessions
+            .iter()
+            .flat_map(|s| s.order())
+            .max()
+            .unwrap_or(0);
+        if let Some(session) = self.session_mut(session) {
+            session.terminals.push(Terminal::new(id, cwd));
+            session.layout.add(id);
+        }
+        self.store_terminal(id, cx);
+        self.store_session(session, cx);
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+
+    /// Gözü çizilen terminalin kabuğunu başlatır.
+    fn start_terminal(
+        &mut self,
+        id: i64,
+        area: Size<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(terminal) = self.terminal(id) else {
+            return;
+        };
+        let open = self.session_of(id).is_some_and(|s| s.open);
+        if !open || terminal.live.is_some() || terminal.error.is_some() {
+            return;
+        }
+        let mut cwd = terminal.cwd.clone();
+        if !cwd.is_dir() {
+            window.push_notification(
+                Notification::warning(tr!("terminal.folder_missing", path = cwd.display())),
+                cx,
+            );
+            cwd = home();
+        }
+        let run = self.next_run;
+        self.next_run += 1;
+        let spawned = TerminalView::spawn(
+            self.integration.as_ref(),
+            run,
+            Some(cwd.clone()),
+            area,
+            window,
+            cx,
+        );
+        let view = match spawned {
+            Ok(view) => view,
+            Err(err) => {
+                if let Some(terminal) = self.terminal_mut(id) {
+                    terminal.error = Some(tr!("terminal.open_failed", error = format!("{err:#}")));
+                }
+                cx.notify();
+                return;
+            }
+        };
+        let events = cx.subscribe_in(&view, window, move |this, _, event, window, cx| {
+            this.on_terminal_event(id, event, window, cx)
+        });
+        let handle = view.focus_handle(cx);
+        let focused = cx.on_focus(&handle, window, move |this, _, cx| {
+            this.on_terminal_focus(id, cx)
+        });
+        let hookless = !view.read(cx).reports_commands();
+        if let Some(terminal) = self.terminal_mut(id) {
+            terminal.cwd = cwd;
+            terminal.live = Some(Live {
+                view,
+                _subscriptions: [events, focused],
+            });
+        }
+        if self.focus_when_started == Some(id) {
+            self.focus_when_started = None;
+            // Kullanıcı bu arada arama kutusuna geçmiş olabilir.
+            if self.focus.is_focused(window) {
+                handle.focus(window, cx);
+            }
+        }
+        if hookless {
+            self.deliver(id, window, cx);
+        }
+        cx.notify();
+    }
+
+    fn on_terminal_event(
+        &mut self,
+        id: i64,
+        event: &TerminalEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            TerminalEvent::Changed => {
+                self.deliver(id, window, cx);
+                let Some(terminal) = self.terminal_mut(id) else {
+                    return;
+                };
+                let cwd = terminal
+                    .live
+                    .as_ref()
+                    .and_then(|live| live.view.read(cx).cwd.clone());
+                if let Some(cwd) = cwd.filter(|cwd| *cwd != terminal.cwd) {
+                    terminal.cwd = cwd;
+                    self.store_terminal(id, cx);
+                }
+                cx.notify();
+            }
+            TerminalEvent::CommandRun(command) => self.record(id, command, cx),
+            TerminalEvent::Exited => self.remove_terminal(id, window, cx),
+        }
+    }
+
+    fn record(&mut self, id: i64, command: &str, cx: &mut Context<Self>) {
+        let session = self.session_of(id).map(|s| s.id);
+        self.library
+            .update(cx, |library, cx| library.record(session, command, cx));
+        // Boşlukla başlayan komut gizlidir; sekmede de iz bırakmaz.
+        if !command.starts_with(char::is_whitespace)
+            && let Some(terminal) = self.terminal_mut(id)
+        {
+            terminal.last_command = command.trim_end().to_string();
+            self.store_terminal(id, cx);
+        }
+    }
+
+    /// Tıklanan ya da klavyeyle gelinen terminal etkin göz olur.
+    fn on_terminal_focus(&mut self, id: i64, cx: &mut Context<Self>) {
+        if let Some(session) = self.selected
+            && let Some(slot) = self.session(session).and_then(|s| s.layout.slot_of(id))
+        {
+            self.focus_slot(slot, cx);
+        }
+    }
+
+    fn focus_slot(&mut self, slot: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.selected else { return };
+        if let Some(session) = self.session_mut(id)
+            && session.layout.active() != slot
+        {
+            session.layout.focus(slot);
+            self.store_session(id, cx);
+            cx.notify();
+        }
+    }
+
+    /// Seçili oturumun düzenini değiştirir, saklar ve etkin terminale odaklanır.
+    fn relayout(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Session),
+    ) {
+        let Some(id) = self.selected else { return };
+        if let Some(session) = self.session_mut(id) {
+            change(session);
+            self.store_session(id, cx);
+            self.focus_active(window, cx);
+            cx.notify();
+        }
+    }
+
+    fn show_terminal(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        self.relayout(window, cx, |session| session.layout.show(id));
+    }
+
+    fn place_terminal(
+        &mut self,
+        id: i64,
+        slot: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.relayout(window, cx, |session| session.layout.place(id, slot));
+    }
+
+    fn set_grid(&mut self, rows: usize, cols: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.relayout(window, cx, |session| {
+            let order = session.order();
+            session.layout.set_grid(rows, cols, &order);
+        });
+    }
+
+    fn retry(&mut self, id: i64, cx: &mut Context<Self>) {
+        if let Some(terminal) = self.terminal_mut(id) {
+            terminal.error = None;
+            cx.notify();
+        }
+    }
+
+    /// Sistemin klasör penceresini açar; seçilen klasöre terminali götürür.
+    fn pick_folder(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.warn_if_busy(id, window, cx) {
+            return;
+        }
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(tr!("terminal.pick_folder")),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            // Kanal yanıtsız kapanırsa pencere vazgeçilmiş sayılır.
+            let Ok(picked) = picked.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| match picked {
+                Ok(paths) => {
+                    if let Some(dir) = paths.and_then(|paths| paths.into_iter().next()) {
+                        this.go_to_folder(id, dir, window, cx);
+                    }
+                }
+                Err(err) => window.push_notification(
+                    Notification::error(format!("{err:#}")).title(tr!("terminal.picker_failed")),
+                    cx,
+                ),
+            });
+        })
+        .detach();
+    }
+
+    fn go_to_folder(&mut self, id: i64, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // Klasör seçilirken terminalde komut başlamış olabilir.
+        if self.warn_if_busy(id, window, cx) {
+            return;
+        }
+        let Some(terminal) = self.terminal_mut(id) else {
+            return;
+        };
+        if let Some(live) = &terminal.live {
+            let view = live.view.clone();
+            if !view.update(cx, |view, cx| view.change_dir(&dir, cx)) {
+                window
+                    .push_notification(Notification::warning(tr!("terminal.bad_folder_name")), cx);
+                return;
+            }
+        } else {
+            // Kabuk henüz başlamadı; doğrudan bu klasörde açılır.
+            terminal.cwd = dir;
+            terminal.error = None;
+            self.store_terminal(id, cx);
+        }
+        // Bu arada başka oturuma geçildiyse onun düzenine dokunulmaz.
+        if self.selected.is_some() && self.session_of(id).map(|s| s.id) == self.selected {
+            self.show_terminal(id, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Komut çalışırken yazılan `cd` kabuğa değil o programa giderdi.
+    fn warn_if_busy(&self, id: i64, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(running) = self.terminal(id).and_then(|t| t.running(cx)) else {
+            return false;
+        };
+        window.push_notification(
+            Notification::warning(tr!("terminal.busy", command = running)),
+            cx,
+        );
+        true
+    }
+
+    fn cycle_terminal(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.selected_session().filter(|s| s.open) else {
+            return;
+        };
+        if let Some(id) = neighbour(&session.order(), session.layout.focused(), forward) {
+            self.show_terminal(id, window, cx);
+        }
+    }
+
+    fn focus_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_when_started = None;
+        match self.active_terminal() {
+            Some(Terminal {
+                live: Some(live), ..
+            }) => live.view.focus_handle(cx).focus(window, cx),
+            waiting => {
+                self.focus_when_started = waiting.map(|t| t.id);
+                self.focus.focus(window, cx)
+            }
+        }
+    }
+
+    /// Kapatır; içinde komut çalışıyorsa önce sorar.
+    fn close_terminal(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(running) = self.terminal(id).and_then(|t| t.running(cx)) else {
+            self.remove_terminal(id, window, cx);
+            return;
+        };
+        self.confirm(
+            tr!("terminal.close_title"),
+            tr!("terminal.close_text", command = running),
+            tr!("terminal.close"),
+            window,
+            cx,
+            move |this, window, cx| this.remove_terminal(id, window, cx),
+        );
+    }
+
+    fn remove_terminal(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session_of(id).map(|s| s.id) else {
+            return;
+        };
+        // Odak başka yerdeyse (ör. arama kutusu) orada kalsın.
+        let refocus = self.focus.is_focused(window)
+            || self
+                .terminal(id)
+                .and_then(|t| t.live.as_ref())
+                .is_some_and(|live| live.view.focus_handle(cx).is_focused(window));
+        let Some(owner) = self.session_mut(session) else {
+            return;
+        };
+        if owner.terminals.len() == 1 {
+            // Son terminalin kaydı kalır: oturum yeniden açılınca aynı
+            // klasörde tek terminalle başlar.
+            owner.terminals[0].name.clear();
+            owner.layout = Layout::default();
+            owner.layout.add(id);
+            self.store_terminal(id, cx);
+            self.end_session(session, window, cx);
+        } else {
+            let order = owner.order();
+            owner.layout.remove(id, &order);
+            owner.terminals.retain(|t| t.id != id);
+            self.library.read(cx).delete_terminal(id);
+            if refocus && self.selected == Some(session) {
+                self.focus_active(window, cx);
+            }
+        }
+        self.store_session(session, cx);
+        cx.notify();
+    }
+
+    /// Uzun süre boşta ve görünmez duran terminallerin belleğini küçültür.
+    fn trim_idle(&mut self, cx: &mut Context<Self>) {
+        let selected = self.selected;
+        for session in &mut self.sessions {
+            let shown = selected == Some(session.id);
+            for terminal in &mut session.terminals {
+                let Some(live) = &terminal.live else { continue };
+                let visible = shown && session.layout.is_visible(terminal.id);
+                // Yeni biten bir komutun çıktısı da süre boyunca beklesin.
+                if visible || live.view.read(cx).running.is_some() {
+                    terminal.idle_since = None;
+                    continue;
+                }
+                let since = terminal.idle_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= IDLE_AFTER {
+                    terminal.idle_since = None;
+                    live.view.update(cx, |view, _| view.trim_history());
+                }
+            }
+        }
+    }
+
+    // ---- Komut gönderme ----
+
+    /// Komutu etkin terminale gönderir; gerekirse oturumu ya da terminali açar.
+    fn send(&mut self, command: &str, run: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_terminal().is_none() {
+            // Etkin göz boşsa yeni terminal oraya yerleşir.
+            self.new_terminal(&NewTerminal, window, cx);
+        }
+        let Some(id) = self.active_terminal().map(|t| t.id) else {
+            return;
+        };
+        let Some(terminal) = self.terminal_mut(id) else {
+            return;
+        };
+        match &terminal.live {
+            Some(live) => {
+                let view = live.view.clone();
+                self.send_to(id, view, command, run, cx);
+            }
+            None => terminal.queued = Some((command.to_string(), run)),
+        }
+        self.focus_active(window, cx);
+    }
+
+    fn send_to(
+        &mut self,
+        id: i64,
+        view: Entity<TerminalView>,
+        command: &str,
+        run: bool,
+        cx: &mut Context<Self>,
+    ) {
+        view.update(cx, |view, cx| view.send_command(command, run, cx));
+        // Kancası olmayan kabuklar çalışan komutu bildirmez.
+        if run && !template::has_fields(command) && !view.read(cx).reports_commands() {
+            self.record(id, command, cx);
+        }
+    }
+
+    /// Kabuk açılırken bekletilen komutu gönderir.
+    fn deliver(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(terminal) = self.terminal_mut(id) else {
+            return;
+        };
+        let Some((command, run)) = terminal.queued.take() else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(SHELL_READY).await;
+            let _ = this.update(cx, |this, cx| {
+                let view = this
+                    .terminal(id)
+                    .and_then(|t| Some(t.live.as_ref()?.view.clone()));
+                if let Some(view) = view {
+                    this.send_to(id, view, &command, run, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    // ---- Pencereler ----
+
+    fn confirm(
+        &self,
+        title: SharedString,
+        text: SharedString,
+        action: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        run: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let this = cx.entity();
+        let run = std::rc::Rc::new(run);
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let (this, run) = (this.clone(), run.clone());
+            dialog
+                .title(title.clone())
+                .description(text.clone())
+                .confirm()
+                .ok_text(action.clone())
+                .ok_variant(ButtonVariant::Danger)
+                .cancel_text(tr!("common.cancel"))
+                .on_ok(move |_, window, cx| {
+                    this.update(cx, |this, cx| run(this, window, cx));
+                    true
+                })
+        });
+    }
+
+    fn rename(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        let (title, hint, name) = match target {
+            Target::Session(id) => (
+                tr!("session.rename"),
+                tr!("session.name"),
+                self.session(id).map(|s| s.name.clone()),
+            ),
+            Target::Terminal(id) => (
+                tr!("terminal.rename"),
+                tr!("terminal.name_hint"),
+                self.terminal(id).map(|t| t.name.clone()),
+            ),
+        };
+        let Some(name) = name else { return };
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(hint)
+                .default_value(name)
+        });
+        let this = cx.entity();
+        let first = std::cell::Cell::new(true);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if first.replace(false) {
+                input.focus_handle(cx).focus(window, cx);
+            }
+            let rename = {
+                let (this, input) = (this.clone(), input.clone());
+                move |cx: &mut App| {
+                    let name = input.read(cx).value().trim().to_string();
+                    this.update(cx, |this, cx| this.set_name(target, name, cx));
+                }
+            };
+            let on_click = rename.clone();
+            dialog
+                .title(title.clone())
+                .w(px(380.))
+                .on_ok(move |_, _, cx| {
+                    rename(cx);
+                    true
+                })
+                .child(Input::new(&input))
+                .footer(
+                    DialogFooter::new().child(
+                        Button::new("rename")
+                            .primary()
+                            .label(tr!("common.rename_action"))
+                            .on_click(move |_, window, cx| {
+                                on_click(cx);
+                                window.close_dialog(cx);
+                            }),
+                    ),
+                )
+        });
+    }
+
+    fn set_name(&mut self, target: Target, name: String, cx: &mut Context<Self>) {
+        match target {
+            // Oturumun kendiliğinden bir adı yoktur; boş ad eskisini korur.
+            Target::Session(id) if !name.is_empty() => {
+                if let Some(session) = self.session_mut(id) {
+                    session.name = name;
+                }
+                self.store_session(id, cx);
+                if self.selected == Some(id) {
+                    self.select(id, cx);
+                }
+            }
+            Target::Session(_) => {}
+            Target::Terminal(id) => {
+                if let Some(terminal) = self.terminal_mut(id) {
+                    terminal.name = name;
+                }
+                self.store_terminal(id, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    // ---- Paneller ve ayarlar ----
+
+    fn toggle_left(&mut self, cx: &mut Context<Self>) {
+        self.show_left = !self.show_left;
+        let value = self.show_left;
+        self.library
+            .update(cx, |library, _| library.set_setting("show_left", value));
+        cx.notify();
+    }
+
+    fn toggle_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_right = !self.show_right;
+        let value = self.show_right;
+        self.library
+            .update(cx, |library, _| library.set_setting("show_right", value));
+        if !value {
+            self.panel.update(cx, |panel, cx| panel.close_card(cx));
+            self.focus_active(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn search(&mut self, _: &SearchCommands, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.show_right {
+            self.toggle_right(window, cx);
+        }
+        self.panel
+            .update(cx, |panel, cx| panel.focus_search(window, cx));
+    }
+
+    fn zoom(&mut self, size: f32, cx: &mut Context<Self>) {
+        settings::save_font_size(size, &self.library, cx);
+    }
+
+    // ---- Çizim ----
+
+    fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let library = self.library.clone();
+        TitleBar::new().child(
+            h_flex()
+                .w_full()
+                .pr_2()
+                .gap_1()
+                .child(
+                    Button::new("toggle-left")
+                        .icon(if self.show_left {
+                            IconName::PanelLeftClose
+                        } else {
+                            IconName::PanelLeftOpen
+                        })
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("session.panel_hint"))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_left(cx))),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_center()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(match (self.selected_session(), self.active_terminal()) {
+                            (Some(session), Some(terminal)) => {
+                                format!("{} — {}", session.name, terminal.label(cx)).into()
+                            }
+                            (Some(session), None) => SharedString::from(session.name.clone()),
+                            _ => "CmdNemo".into(),
+                        }),
+                )
+                .child(
+                    Button::new("settings")
+                        .icon(IconName::Settings)
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("settings.hint"))
+                        .on_click(move |_, window, cx| settings::open(library.clone(), window, cx)),
+                )
+                .child(
+                    Button::new("about")
+                        .icon(IconName::Info)
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("about.title"))
+                        .on_click(|_, window, cx| about::open(window, cx)),
+                )
+                .child(
+                    Button::new("toggle-right")
+                        .icon(if self.show_right {
+                            IconName::PanelRightClose
+                        } else {
+                            IconName::PanelRightOpen
+                        })
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("command.panel_hint"))
+                        .on_click(cx.listener(|this, _, window, cx| this.toggle_right(window, cx))),
+                ),
+        )
+    }
+}
+
+fn home() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(|| "/".into())
+}
+
+/// Listede dönerek sonraki ya da önceki kimlik.
+fn neighbour(ids: &[i64], current: Option<i64>, forward: bool) -> Option<i64> {
+    let count = ids.len();
+    let ix = match ids.iter().position(|id| Some(*id) == current) {
+        Some(ix) if forward => (ix + 1) % count,
+        Some(ix) => (ix + count - 1) % count,
+        None => 0,
+    };
+    ids.get(ix).copied()
+}
+
+impl Focusable for Workspace {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Workspace {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let library = self.library.clone();
+        let (show_left, show_right) = (self.show_left, self.show_right);
+        v_flex()
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .size_full()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .on_action(cx.listener(Self::new_session))
+            .on_action(cx.listener(Self::new_terminal))
+            .on_action(cx.listener(|this, _: &CloseTerminal, window, cx| {
+                if let Some(id) = this.active_terminal().map(|t| t.id) {
+                    this.close_terminal(id, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &NextTerminal, window, cx| {
+                this.cycle_terminal(true, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &PreviousTerminal, window, cx| {
+                this.cycle_terminal(false, window, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &NextSession, window, cx| {
+                    this.cycle_session(true, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &PreviousSession, window, cx| {
+                this.cycle_session(false, window, cx)
+            }))
+            .on_action(cx.listener(|this, action: &ActivateTerminal, window, cx| {
+                let id = this
+                    .selected_session()
+                    .filter(|s| s.open)
+                    .and_then(|s| Some(s.terminals.get(action.0)?.id));
+                if let Some(id) = id {
+                    this.show_terminal(id, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSessions, _, cx| this.toggle_left(cx)))
+            .on_action(
+                cx.listener(|this, _: &ToggleCommands, window, cx| this.toggle_right(window, cx)),
+            )
+            .on_action(cx.listener(Self::search))
+            .on_action(cx.listener(|this, _: &NewCommand, window, cx| {
+                this.panel
+                    .update(cx, |panel, cx| panel.add(String::new(), window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                settings::open(this.library.clone(), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
+                this.zoom(f32::from(cx.theme().mono_font_size) + 1., cx)
+            }))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
+                this.zoom(f32::from(cx.theme().mono_font_size) - 1., cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &ZoomReset, _, cx| this.zoom(theme::DEFAULT_FONT_SIZE, cx)),
+            )
+            .child(self.render_title_bar(cx))
+            .child(
+                div().flex_1().min_h_0().child(
+                    h_resizable("layout")
+                        .on_resize(move |state, _, cx| {
+                            let sizes = state.read(cx).sizes().clone();
+                            library.update(cx, |library, _| {
+                                for (ix, shown, key) in
+                                    [(0, show_left, "left_width"), (2, show_right, "right_width")]
+                                {
+                                    if let Some(size) = sizes.get(ix).filter(|_| shown) {
+                                        library.set_setting(key, f32::from(*size).round());
+                                    }
+                                }
+                            });
+                        })
+                        .child(
+                            resizable_panel()
+                                .visible(show_left)
+                                .size(px(self.widths.0))
+                                .size_range(px(150.)..px(400.))
+                                .fixed()
+                                .child(self.render_left(cx)),
+                        )
+                        .child(
+                            resizable_panel()
+                                .size_range(px(240.)..Pixels::MAX)
+                                .child(self.render_center(cx)),
+                        )
+                        .child(
+                            resizable_panel()
+                                .visible(show_right)
+                                .size(px(self.widths.1))
+                                .size_range(px(260.)..px(640.))
+                                .fixed()
+                                .child(self.panel.clone()),
+                        ),
+                ),
+            )
+    }
+}

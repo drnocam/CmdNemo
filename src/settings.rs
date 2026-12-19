@@ -1,0 +1,331 @@
+//! Ayarlar penceresi: dil, arayüz ve terminal teması, yazı tipleri, yazı boyutu. Seçimler hemen
+//! uygulanır ve saklanır.
+
+use gpui_kit::{
+    component::{
+        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
+        button::Button,
+        h_flex,
+        menu::{DropdownMenu as _, PopupMenuItem},
+        select::{SearchableVec, Select, SelectEvent, SelectState},
+        v_flex,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+
+use crate::{
+    i18n::{self, tr},
+    library::Library,
+    terminal::Palette,
+    theme,
+};
+
+/// Listenin başındaki, seçimi kaldıran satır.
+fn default_font() -> SharedString {
+    tr!("settings.default_font")
+}
+
+type FontSelect = SelectState<SearchableVec<SharedString>>;
+
+struct SettingsView {
+    library: Entity<Library>,
+    interface_font: Entity<FontSelect>,
+    console_font: Entity<FontSelect>,
+    _fonts: [Subscription; 2],
+    /// Her temanın terminal renkleri, önizleme için.
+    palettes: Vec<(SharedString, Palette)>,
+}
+
+pub fn open(library: Entity<Library>, window: &mut Window, cx: &mut App) {
+    if window.has_active_dialog(cx) {
+        return;
+    }
+    let view = cx.new(|cx| SettingsView::new(library, window, cx));
+    window.open_dialog(cx, move |dialog, _, _| {
+        dialog
+            .title(tr!("settings.title"))
+            .w(px(520.))
+            .child(view.clone())
+    });
+}
+
+pub fn save_font_size(size: f32, library: &Entity<Library>, cx: &mut App) {
+    let size = theme::set_font_size(size, cx);
+    library.update(cx, |library, _| library.set_setting("font_size", size));
+}
+
+fn font_select(
+    names: Vec<SharedString>,
+    selected: Option<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<FontSelect> {
+    let mut items = vec![default_font()];
+    items.extend(names);
+    let selected = selected.unwrap_or_else(default_font);
+    cx.new(|cx| {
+        let mut state =
+            SelectState::new(SearchableVec::new(items), None, window, cx).searchable(true);
+        state.set_selected_value(&selected, window, cx);
+        state
+    })
+}
+
+impl SettingsView {
+    fn new(library: Entity<Library>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let fonts = theme::fonts(cx);
+        let names = theme::font_names(cx);
+        let mut mono = theme::monospaced(&names);
+        // Seçili yazı tipi listede yoksa da gösterilsin.
+        if let Some(console) = &fonts.console
+            && !mono.contains(console)
+        {
+            mono.insert(0, console.clone());
+        }
+        let interface_font = font_select(names, fonts.interface, window, cx);
+        let console_font = font_select(mono, fonts.console, window, cx);
+        let subscriptions = [
+            cx.subscribe(&interface_font, |this: &mut Self, _, event, cx| {
+                let SelectEvent::Confirm(name) = event;
+                this.set_font("interface_font", name.clone(), cx);
+            }),
+            cx.subscribe(&console_font, |this: &mut Self, _, event, cx| {
+                let SelectEvent::Confirm(name) = event;
+                this.set_font("console_font", name.clone(), cx);
+            }),
+        ];
+        Self {
+            library,
+            interface_font,
+            console_font,
+            _fonts: subscriptions,
+            palettes: theme::names(cx)
+                .into_iter()
+                .map(|name| {
+                    let palette = theme::palette_of(&name, cx);
+                    (name, palette)
+                })
+                .collect(),
+        }
+    }
+
+    fn set_font(&mut self, key: &str, name: Option<SharedString>, cx: &mut Context<Self>) {
+        let name = name.filter(|name| *name != default_font());
+        self.library.update(cx, |library, _| {
+            library.set_setting(key, name.clone().unwrap_or_default())
+        });
+        let mut fonts = theme::fonts(cx);
+        if key == "console_font" {
+            fonts.console = name;
+        } else {
+            fonts.interface = name;
+        }
+        theme::set_fonts(fonts, cx);
+        cx.notify();
+    }
+
+    fn set_language(&mut self, code: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.library
+            .update(cx, |library, _| library.set_setting("language", code));
+        i18n::set(code, cx);
+        // Yazı tipi listelerinin "Varsayılan" satırı da yeni dilde kurulsun.
+        *self = Self::new(self.library.clone(), window, cx);
+        cx.notify();
+    }
+
+    fn set_terminal(&mut self, name: Option<SharedString>, cx: &mut Context<Self>) {
+        self.library.update(cx, |library, _| {
+            library.set_setting("terminal_theme", name.clone().unwrap_or_default())
+        });
+        theme::set_terminal(name, cx);
+        cx.notify();
+    }
+
+    fn render_language(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = i18n::current(cx);
+        let name = i18n::LANGUAGES.iter().find(|(code, _)| *code == current);
+        let this = cx.entity();
+        Button::new("language")
+            .outline()
+            .small()
+            .label(name.map_or(current, |(_, name)| name))
+            .dropdown_caret(true)
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                i18n::LANGUAGES.iter().fold(menu, |menu, &(code, name)| {
+                    let this = this.clone();
+                    menu.item(PopupMenuItem::new(name).checked(code == current).on_click(
+                        move |_, window, cx| {
+                            this.update(cx, |this, cx| this.set_language(code, window, cx))
+                        },
+                    ))
+                })
+            })
+    }
+
+    fn render_interface(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = cx.theme().theme_name().clone();
+        let library = self.library.clone();
+        Button::new("interface-theme")
+            .outline()
+            .small()
+            .label(current.clone())
+            .dropdown_caret(true)
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+                theme::names(cx).into_iter().fold(
+                    menu.scrollable(true).max_h(px(420.)),
+                    |menu, name| {
+                        let library = library.clone();
+                        menu.item(
+                            PopupMenuItem::new(name.clone())
+                                .checked(name == current)
+                                .on_click(move |_, _, cx| {
+                                    let size = cx.theme().mono_font_size;
+                                    theme::apply(&name, size, cx);
+                                    library.update(cx, |library, _| {
+                                        library.set_setting("theme", &name)
+                                    });
+                                }),
+                        )
+                    },
+                )
+            })
+    }
+
+    fn render_font_size(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let size = f32::from(cx.theme().mono_font_size);
+        let step = |id: &'static str, icon: IconName, tip: SharedString, size: f32| {
+            let library = self.library.clone();
+            Button::new(id)
+                .icon(icon)
+                .outline()
+                .small()
+                .tooltip(tip)
+                .on_click(move |_, _, cx| save_font_size(size, &library, cx))
+        };
+        h_flex()
+            .gap_2()
+            .child(step(
+                "smaller",
+                IconName::Minus,
+                tr!("settings.smaller"),
+                size - 1.,
+            ))
+            .child(
+                div()
+                    .w(px(44.))
+                    .text_center()
+                    .text_sm()
+                    .child(format!("{size} px")),
+            )
+            .child(step(
+                "larger",
+                IconName::Plus,
+                tr!("settings.larger"),
+                size + 1.,
+            ))
+    }
+
+    /// Temanın renkleriyle çizilmiş örnek satırı.
+    fn render_choice(
+        &self,
+        label: SharedString,
+        name: Option<SharedString>,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let selected = theme::terminal_name(cx) == name;
+        h_flex()
+            .id(SharedString::from(format!("terminal-theme-{label}")))
+            .test_support()
+            .flex_none()
+            .w_full()
+            .h(px(34.))
+            .px_3()
+            .gap_3()
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(if selected {
+                theme.primary
+            } else {
+                theme.border
+            })
+            .bg(palette.background)
+            .text_color(palette.foreground)
+            .cursor_pointer()
+            .hover(|el| el.border_color(theme.primary.opacity(0.6)))
+            .child(
+                div()
+                    .size_4()
+                    .flex_none()
+                    .when(selected, |el| el.child(Icon::new(IconName::Check).small())),
+            )
+            .child(div().flex_1().min_w_0().truncate().text_sm().child(label))
+            .child(
+                h_flex().flex_none().gap_1().children(
+                    // Kırmızıdan camgöbeğine altı ana renk.
+                    palette.ansi[1..7]
+                        .iter()
+                        .map(|color| div().size_3().rounded_full().bg(*color)),
+                ),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.set_terminal(name.clone(), cx)))
+    }
+}
+
+impl Render for SettingsView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let interface = cx.theme().theme_name().clone();
+        let same = theme::palette_of(&interface, cx);
+        let row = |label: SharedString| h_flex().justify_between().text_sm().child(label);
+
+        let font = |state: &Entity<FontSelect>| {
+            div().w(px(280.)).child(
+                Select::new(state)
+                    .small()
+                    .search_placeholder(tr!("settings.search_font")),
+            )
+        };
+
+        v_flex()
+            .gap_4()
+            .child(row(tr!("settings.language")).child(self.render_language(cx)))
+            .child(row(tr!("settings.interface_theme")).child(self.render_interface(cx)))
+            .child(row(tr!("settings.interface_font")).child(font(&self.interface_font)))
+            .child(row(tr!("settings.console_font")).child(font(&self.console_font)))
+            .child(row(tr!("settings.console_font_size")).child(self.render_font_size(cx)))
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(div().text_sm().child(tr!("settings.terminal_theme")))
+                    .child(
+                        v_flex()
+                            .id("terminal-themes")
+                            .max_h(px(320.))
+                            .overflow_y_scroll()
+                            .gap_1()
+                            .child(self.render_choice(
+                                tr!("settings.same_as_interface"),
+                                None,
+                                &same,
+                                cx,
+                            ))
+                            .children(
+                                self.palettes
+                                    .iter()
+                                    .map(|(name, palette)| {
+                                        self.render_choice(
+                                            name.clone(),
+                                            Some(name.clone()),
+                                            palette,
+                                            cx,
+                                        )
+                                        .into_any_element()
+                                    })
+                                    .collect::<Vec<_>>(),
+                            ),
+                    ),
+            )
+    }
+}
