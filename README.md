@@ -145,8 +145,8 @@ CMDNEMO_DB=/tmp/cmdnemo.db cargo run   # try changes without touching your own d
 **Adding a language:** copy `locales/en.yml` to `locales/<code>.yml`, translate it and add
 the language to `LANGUAGES` in `src/i18n.rs`. `cargo test` reports missing texts.
 
-**Making a release:** set the version in `Cargo.toml`, commit, then push a matching tag
-such as `v0.1.0`. GitHub Actions builds and publishes the package.
+**Making a release:** raise the version in `Cargo.toml` (and `Cargo.lock`) and push to
+`main`. GitHub Actions tests, builds, tags and publishes the package.
 
 ## License
 

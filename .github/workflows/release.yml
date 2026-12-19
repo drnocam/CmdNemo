@@ -1,21 +1,51 @@
-# "v0.1.0" gibi bir etiket gönderilince Linux paketini derleyip yayımlar.
+# Cargo.toml'daki sürüm henüz yayımlanmamışsa Linux paketini derler, etiketler ve yayımlar.
+# Yeni sürüm için Cargo.toml'daki sürümü artırıp main'e göndermek yeter.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
 
 jobs:
-  linux:
-    # Eski glibc: paket daha çok dağıtımda çalışır.
-    runs-on: ubuntu-22.04
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      needed: ${{ steps.version.outputs.needed }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check that the tag matches the version in Cargo.toml
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Look for a version that is not released yet
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          [ "$tag" != v ]
+          releases="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
+          if printf '%s\n' "$releases" | grep -qxF "$tag"; then needed=false; else needed=true; fi
+          echo "$tag needed=$needed"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    permissions:
+      contents: write
+    # Eski glibc: paket daha çok dağıtımda çalışır.
+    runs-on: ubuntu-22.04
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
       - name: Install system libraries
         run: |
           sudo apt-get update
@@ -26,7 +56,7 @@ jobs:
       - run: cargo build --release --locked
       - name: Package
         run: |
-          name="CmdNemo-$GITHUB_REF_NAME-linux-x86_64"
+          name="CmdNemo-$TAG-linux-x86_64"
           mkdir -p "$name/assets"
           cp target/release/CmdNemo CmdNemo.desktop install.sh README.md README.tr.md LICENSE "$name/"
           cp -r assets/icon "$name/assets/"
@@ -35,4 +65,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" CmdNemo-*.tar.gz CmdNemo-*.sha256 --generate-notes
+        run: gh release create "$TAG" CmdNemo-*.tar.gz CmdNemo-*.sha256 --target "$GITHUB_SHA" --generate-notes

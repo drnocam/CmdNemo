@@ -143,8 +143,8 @@ CMDNEMO_DB=/tmp/cmdnemo.db cargo run   # kendi verine dokunmadan dene
 **Dil eklemek:** `locales/en.yml` dosyasını `locales/<kod>.yml` olarak kopyalayıp çevir,
 dili `src/i18n.rs` içindeki `LANGUAGES` listesine ekle. Eksik metinleri `cargo test` söyler.
 
-**Sürüm çıkarmak:** `Cargo.toml` içindeki sürümü değiştirip commit'le, sonra aynı numarayla
-`v0.1.0` gibi bir etiket gönder. Paketi GitHub Actions derleyip yayımlar.
+**Sürüm çıkarmak:** `Cargo.toml` (ve `Cargo.lock`) içindeki sürümü artırıp `main`'e gönder.
+GitHub Actions sınar, derler, etiketler ve yayımlar.
 
 ## Lisans
 
