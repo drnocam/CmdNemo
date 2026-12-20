@@ -1,0 +1,181 @@
+{
+  "id": "df",
+  "program": "df",
+  "name": "df",
+  "help": {
+    "tr": "Bağlı disklerin ve dosya sistemlerinin boş ve dolu alanını gösterir.",
+    "en": "Shows free and used space of mounted disks and filesystems."
+  },
+  "tags": [
+    "df",
+    "disk",
+    "alan",
+    "doluluk",
+    "dosya sistemi",
+    "bellek",
+    "disk space",
+    "filesystem",
+    "usage",
+    "storage"
+  ],
+  "category": "Disk",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "birim",
+      "label": {
+        "tr": "Birim",
+        "en": "Unit"
+      },
+      "select": "one"
+    },
+    {
+      "id": "icerik",
+      "label": {
+        "tr": "İçerik",
+        "en": "Content"
+      }
+    },
+    {
+      "id": "yol",
+      "label": {
+        "tr": "Yol",
+        "en": "Path"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "human",
+      "group": "birim",
+      "short": "-h",
+      "place": "cluster",
+      "label": {
+        "tr": "İnsan okunur",
+        "en": "Human readable"
+      },
+      "help": {
+        "tr": "Boyutları G, M, K gibi okunur birimlerle gösterir.",
+        "en": "Shows sizes with readable units such as G, M and K."
+      }
+    },
+    {
+      "id": "si",
+      "group": "birim",
+      "long": "--si",
+      "place": "middle",
+      "label": {
+        "tr": "1000 tabanlı birim",
+        "en": "SI units"
+      },
+      "help": {
+        "tr": "Birimleri 1000 tabanlı (kB, MB, GB) gösterir.",
+        "en": "Shows units based on 1000 (kB, MB, GB)."
+      }
+    },
+    {
+      "id": "type",
+      "group": "icerik",
+      "short": "-T",
+      "place": "cluster",
+      "label": {
+        "tr": "Tür",
+        "en": "Type"
+      },
+      "help": {
+        "tr": "Dosya sistemi türünü de gösterir.",
+        "en": "Also shows the filesystem type."
+      }
+    },
+    {
+      "id": "inodes",
+      "group": "icerik",
+      "short": "-i",
+      "place": "cluster",
+      "label": {
+        "tr": "Inode",
+        "en": "Inodes"
+      },
+      "help": {
+        "tr": "Blok yerine inode kullanımını gösterir.",
+        "en": "Shows inode usage instead of block usage."
+      }
+    },
+    {
+      "id": "local",
+      "group": "icerik",
+      "short": "-l",
+      "place": "cluster",
+      "label": {
+        "tr": "Yalnız yerel",
+        "en": "Local only"
+      },
+      "help": {
+        "tr": "Yalnız yerel dosya sistemlerini gösterir.",
+        "en": "Shows only local filesystems."
+      }
+    },
+    {
+      "id": "all",
+      "group": "icerik",
+      "short": "-a",
+      "place": "cluster",
+      "label": {
+        "tr": "Tümü",
+        "en": "All"
+      },
+      "help": {
+        "tr": "Boş ve sanal dosya sistemleri dahil hepsini gösterir.",
+        "en": "Shows all filesystems, including empty and virtual ones."
+      }
+    },
+    {
+      "id": "total",
+      "group": "icerik",
+      "long": "--total",
+      "place": "middle",
+      "label": {
+        "tr": "Toplam",
+        "en": "Total"
+      },
+      "help": {
+        "tr": "Sonuna tüm dosya sistemlerinin toplamını ekler.",
+        "en": "Adds a total line at the end."
+      }
+    },
+    {
+      "id": "path",
+      "group": "yol",
+      "place": "tail",
+      "arg": "{{yol}}",
+      "label": {
+        "tr": "Yol",
+        "en": "Path"
+      },
+      "help": {
+        "tr": "Yalnız bu yolun bulunduğu dosya sistemini gösterir, ör. /home.",
+        "en": "Shows only the filesystem holding this path, e.g. /home."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [],
+  "defaults": [
+    "human"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Disk doluluğu",
+        "en": "Disk usage"
+      },
+      "help": {
+        "tr": "Bağlı disklerin toplam, dolu ve boş alanını okunur birimlerle gösterir.",
+        "en": "Shows total, used and free space of the disks in readable units."
+      },
+      "select": [
+        "human"
+      ]
+    }
+  ]
+}

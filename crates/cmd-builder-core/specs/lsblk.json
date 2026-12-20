@@ -1,0 +1,208 @@
+{
+  "id": "lsblk",
+  "program": "lsblk",
+  "name": "lsblk",
+  "help": {
+    "tr": "Diskleri, bölümleri ve bağlama noktalarını ağaç biçiminde listeler.",
+    "en": "Lists disks, partitions and mount points as a tree."
+  },
+  "tags": [
+    "lsblk",
+    "disk",
+    "bölüm",
+    "aygıt",
+    "bağlama",
+    "model",
+    "block device",
+    "partition",
+    "mount",
+    "storage"
+  ],
+  "category": "Disk",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "cikti",
+      "label": {
+        "tr": "Çıktı biçimi",
+        "en": "Output format"
+      },
+      "select": "one"
+    },
+    {
+      "id": "kapsam",
+      "label": {
+        "tr": "Kapsam",
+        "en": "Scope"
+      }
+    },
+    {
+      "id": "aygit",
+      "label": {
+        "tr": "Aygıt",
+        "en": "Device"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "fs",
+      "group": "cikti",
+      "short": "-f",
+      "place": "cluster",
+      "label": {
+        "tr": "Dosya sistemi",
+        "en": "Filesystems"
+      },
+      "help": {
+        "tr": "Dosya sistemi türünü, etiketi, UUID ve bağlama noktasını gösterir.",
+        "en": "Shows filesystem type, label, UUID and mount point."
+      }
+    },
+    {
+      "id": "columns",
+      "group": "cikti",
+      "short": "-o",
+      "arg": "{{sütunlar}}",
+      "place": "tail",
+      "label": {
+        "tr": "Sütunlar",
+        "en": "Columns"
+      },
+      "help": {
+        "tr": "Gösterilecek sütunları virgülle ayırarak seçer, ör. NAME,SIZE.",
+        "en": "Chooses the columns to show, separated by commas, e.g. NAME,SIZE."
+      }
+    },
+    {
+      "id": "json",
+      "group": "cikti",
+      "short": "-J",
+      "place": "cluster",
+      "label": {
+        "tr": "JSON",
+        "en": "JSON"
+      },
+      "help": {
+        "tr": "Çıktıyı JSON biçiminde verir.",
+        "en": "Prints the output as JSON."
+      }
+    },
+    {
+      "id": "list",
+      "group": "cikti",
+      "short": "-l",
+      "place": "cluster",
+      "label": {
+        "tr": "Düz liste",
+        "en": "Flat list"
+      },
+      "help": {
+        "tr": "Ağaç yerine düz liste gösterir.",
+        "en": "Shows a flat list instead of a tree."
+      }
+    },
+    {
+      "id": "all",
+      "group": "kapsam",
+      "short": "-a",
+      "place": "cluster",
+      "label": {
+        "tr": "Boş aygıtlar",
+        "en": "Empty devices"
+      },
+      "help": {
+        "tr": "Boş aygıtları da gösterir.",
+        "en": "Also shows empty devices."
+      }
+    },
+    {
+      "id": "nodeps",
+      "group": "kapsam",
+      "short": "-d",
+      "place": "cluster",
+      "label": {
+        "tr": "Yalnız üst aygıt",
+        "en": "Top devices only"
+      },
+      "help": {
+        "tr": "Bölümleri göstermez; yalnız üst aygıtları listeler.",
+        "en": "Does not show partitions; lists only the top-level devices."
+      }
+    },
+    {
+      "id": "bytes",
+      "group": "kapsam",
+      "short": "-b",
+      "place": "cluster",
+      "label": {
+        "tr": "Bayt boyut",
+        "en": "Sizes in bytes"
+      },
+      "help": {
+        "tr": "Boyutları bayt olarak gösterir.",
+        "en": "Shows sizes in bytes."
+      }
+    },
+    {
+      "id": "device",
+      "group": "aygit",
+      "place": "tail",
+      "arg": "{{aygıt}}",
+      "label": {
+        "tr": "Aygıt",
+        "en": "Device"
+      },
+      "help": {
+        "tr": "Yalnız bu aygıtı gösterir, ör. /dev/sda.",
+        "en": "Shows only this device, e.g. /dev/sda."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "columns"
+      ],
+      "text": {
+        "tr": "Sütun adları büyük harfle ve virgülle yazılır, ör. NAME,SIZE,TYPE,MODEL,MOUNTPOINTS.",
+        "en": "Column names are upper case and comma separated, e.g. NAME,SIZE,TYPE,MODEL,MOUNTPOINTS."
+      }
+    }
+  ],
+  "defaults": [
+    "fs"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Diskleri listele",
+        "en": "List disks"
+      },
+      "help": {
+        "tr": "Diskleri, bölümleri, dosya sistemlerini ve bağlama noktalarını ağaç olarak gösterir.",
+        "en": "Shows disks, partitions, filesystems and mount points as a tree."
+      },
+      "select": [
+        "fs"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Disk modelleri ve boyutları",
+        "en": "Disk models and sizes"
+      },
+      "help": {
+        "tr": "Diskleri ve bölümleri model, boyut ve bağlama noktasıyla gösterir.",
+        "en": "Shows disks and partitions with model, size and mount point."
+      },
+      "select": [
+        "columns"
+      ],
+      "values": {
+        "sütunlar": "NAME,SIZE,TYPE,MODEL,MOUNTPOINTS"
+      }
+    }
+  ]
+}

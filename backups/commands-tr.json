@@ -1,0 +1,3392 @@
+{
+  "format": "cmdnemo-backup",
+  "version": 1,
+  "categories": [
+    "Temel",
+    "Loglar",
+    "Dosya",
+    "Ağ",
+    "Uzak",
+    "Arama",
+    "Metin",
+    "Süreç",
+    "Disk",
+    "Sistem",
+    "Arşiv",
+    "Servis",
+    "Modern",
+    "Docker",
+    "Podman",
+    "pnpm",
+    "yay",
+    "pacman",
+    "Flutter",
+    "Android",
+    "Git",
+    "awk"
+  ],
+  "specs": [],
+  "cards": [
+    {
+      "title": "echo",
+      "description": "Verilen metni ekrana yazar.",
+      "tags": "Temel, Metin, Sistem, Kabuk, Dosya",
+      "favorite": true,
+      "spec": "echo",
+      "templates": [
+        {
+          "title": "Metin yazdır",
+          "description": "Metni ekrana yazar.",
+          "command": "echo \"Merhaba dünya\"",
+          "source": {
+            "kind": "param",
+            "spec": "echo",
+            "state": {
+              "selected": [
+                "text"
+              ],
+              "sudo": false,
+              "values": {
+                "metin": "Merhaba dünya"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Ortam değişkenini göster",
+          "description": "PATH, kabuğun komutları aradığı klasörlerdir.",
+          "command": "echo \"$PATH\"",
+          "source": {
+            "kind": "param",
+            "spec": "echo",
+            "state": {
+              "selected": [
+                "text"
+              ],
+              "sudo": false,
+              "values": {
+                "metin": "$PATH"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Çok satırlı metin",
+          "description": "\\n her iki satırı ayırır.",
+          "command": "echo -e \"bir\\niki\"",
+          "source": {
+            "kind": "param",
+            "spec": "echo",
+            "state": {
+              "selected": [
+                "interpret",
+                "text"
+              ],
+              "sudo": false,
+              "values": {
+                "metin": "bir\\niki"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Son komutun çıkış kodu",
+          "description": "Bir önceki komutun çıkış kodunu yazar. 0 başarı, diğer değerler hata demektir.",
+          "command": "echo $?"
+        },
+        {
+          "title": "Dosyaya satır ekle",
+          "description": "Metni dosyanın sonuna ekler, dosya yoksa oluşturur.\n\nDikkat: tek > kullanılırsa dosyanın mevcut içeriği silinir.",
+          "command": "echo \"yeni satır\" >> notlar.txt",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "echo \"yeni satır\""
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": {
+                  "append": "notlar.txt"
+                },
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "journalctl",
+      "description": "systemd günlüğünü (journal) okur, süzer ve gösterir.",
+      "tags": "Loglar, Sistem, Servis, Disk, Arama, Silme",
+      "favorite": true,
+      "spec": "journalctl",
+      "templates": [
+        {
+          "title": "Logları canlı izle",
+          "description": "Sistem günlüğünü canlı takip eder; yeni kayıtlar geldikçe ekrana düşer.\n\nÇıkmak için Ctrl+C.",
+          "command": "journalctl -f",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "follow"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Son 100 log satırı",
+          "description": "Günlüğün son 100 satırını sayfalayıcı açmadan yazar.\n\n-n satır sayısını belirler.",
+          "command": "journalctl --no-pager -n 100",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "lines",
+                "no_pager"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "100"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Bu açılıştaki hatalar",
+          "description": "Bilgisayarın son açılışından beri yazılan hata ve daha ciddi kayıtları gösterir.\n\n-b: bu açılış (-b -1 bir önceki)\n-p err: hata ve üzeri öncelik",
+          "command": "journalctl -b --no-pager -p err",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_now",
+                "no_pager",
+                "priority"
+              ],
+              "sudo": false,
+              "values": {
+                "öncelik": "err"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Bir servisin logları",
+          "description": "Tek bir systemd servisinin son 50 kaydını gösterir. Servis adını değiştirerek kullan.\n\nCanlı izlemek için sonuna -f ekle.",
+          "command": "journalctl --no-pager -u NetworkManager.service -n 50",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "lines",
+                "no_pager",
+                "unit"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "50",
+                "servis": "NetworkManager.service"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Son bir saatin logları",
+          "description": "Belirli bir zamandan sonraki kayıtları gösterir.\n\n\"today\", \"yesterday\" ya da \"2026-01-31 14:00\" biçimi de yazılabilir; bitiş için --until kullanılır.",
+          "command": "journalctl --no-pager --since \"1 hour ago\"",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "no_pager",
+                "since"
+              ],
+              "sudo": false,
+              "values": {
+                "zaman": "1 hour ago"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Çekirdek mesajları",
+          "description": "Bu açılıştaki çekirdek (kernel) mesajlarını gösterir. Donanım ve sürücü sorunlarında işe yarar.",
+          "command": "journalctl -kb --no-pager",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_now",
+                "kernel",
+                "no_pager"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Logların disk kullanımı",
+          "description": "Günlük dosyalarının diskte kapladığı toplam alanı yazar.",
+          "command": "journalctl --disk-usage",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "disk_usage"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Servisin son logları",
+          "description": "Belirtilen systemd servisinin son 100 günlük kaydını yazar.\n\nservis: servis adı, örneğin nginx.service ya da sshd",
+          "command": "journalctl --no-pager -u {{servis}} -n 100",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "lines",
+                "no_pager",
+                "unit"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "100"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Servisin loglarını canlı izle",
+          "description": "Tek bir servisin yeni kayıtlarını canlı gösterir. Çıkmak için Ctrl+C.",
+          "command": "journalctl -f -u {{servis}}",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "follow",
+                "unit"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Önceki açılışın hataları",
+          "description": "Bir önceki açılıştaki hataları gösterir; beklenmedik yeniden başlamaları incelemede yararlıdır.",
+          "command": "journalctl --no-pager -b -1 -p err",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_prev",
+                "no_pager",
+                "priority"
+              ],
+              "sudo": false,
+              "values": {
+                "öncelik": "err"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Loglarda ara",
+          "description": "Bu açılışın kayıtlarında metni arar.",
+          "command": "journalctl -b --no-pager -g \"{{metin}}\"",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_now",
+                "grep",
+                "no_pager"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Açılışları listele",
+          "description": "Günlükte kayıtlı açılışları tarihleriyle listeler.",
+          "command": "journalctl --list-boots",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "list_boots"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Eski logları temizle",
+          "description": "İki haftadan eski arşivlenmiş günlük dosyalarını siler.",
+          "command": "sudo journalctl --vacuum-time=2weeks"
+        }
+      ]
+    },
+    {
+      "title": "scp",
+      "description": "Dosyaları ssh üzerinden bu bilgisayarla sunucu arasında kopyalar.",
+      "tags": "Dosya, Uzak, Ağ",
+      "spec": "scp",
+      "templates": [
+        {
+          "title": "Dosyayı uzak sunucuya kopyala",
+          "description": "Yerel bir dosyayı ssh üzerinden sunucuya kopyalar.\n\nkaynak: kopyalanacak yerel dosya\nkullanıcı: sunucudaki hesap adı\nsunucu: sunucunun adresi veya IP'si\nhedef: sunucudaki hedef klasör ya da dosya yolu",
+          "command": "scp {{kaynak}} {{kullanıcı}}@{{sunucu}}:{{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "scp",
+            "state": {
+              "selected": [
+                "upload"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Sunucudan dosya al",
+          "description": "Uzak sunucudaki dosyayı ssh üzerinden bilgisayarına kopyalar. Klasör için -r ekle.\n\nkaynak: sunucudaki dosya\nhedef: yerel klasör, örneğin .",
+          "command": "scp {{kullanıcı}}@{{sunucu}}:{{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "scp",
+            "state": {
+              "selected": [
+                "download"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "rsync",
+      "description": "Klasörleri yerelde ya da uzak sunucuda eşitler; yalnız değişen dosyaları kopyalar.",
+      "tags": "Dosya, Uzak, Ağ",
+      "spec": "rsync",
+      "templates": [
+        {
+          "title": "Klasörü senkronize et",
+          "description": "Kaynak ile hedefi eşitler; yalnız değişen dosyalar kopyalanır. Yerelde ya da uzak sunucuya kullanılabilir.\n\nkaynak: eşitlenecek klasör (sonundaki / içeriğini kopyalar)\nhedef: karşı taraftaki klasör\n-a: izinleri ve zamanları korur",
+          "command": "rsync -avh --progress {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "rsync",
+            "state": {
+              "selected": [
+                "archive",
+                "dst",
+                "human",
+                "progress",
+                "src",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Klasörü sunucuyla eşitle",
+          "description": "Yalnız değişen kısımları sıkıştırarak sunucuya aktarır.\n\n-a: izinleri ve zamanları korur\n-v: aktarılanları yazar\n-z: aktarırken sıkıştırır\n\nÖnce denemek için -n ekle.",
+          "command": "rsync -avz {{klasör}}/ {{kullanıcı}}@{{sunucu}}:{{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "rsync",
+            "state": {
+              "selected": [
+                "archive",
+                "compress",
+                "dst",
+                "src",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "hedef": "{{kullanıcı}}@{{sunucu}}:{{hedef}}",
+                "kaynak": "{{klasör}}/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "curl",
+      "description": "Adreslere istek gönderir; dosya indirir, başlıkları ve API yanıtlarını alır.",
+      "tags": "Dosya, İndirme, Ağ, API",
+      "spec": "curl",
+      "templates": [
+        {
+          "title": "Dosyayı URL'den indir",
+          "description": "Verilen bağlantıdaki dosyayı indirir. Hata durumunda boş dosya bırakmaz, çıkış kodu hata verir.\n\nurl: indirilecek dosyanın bağlantısı\ndosya: kaydedilecek dosya adı",
+          "command": "curl -fL -o {{dosya}} {{url}}",
+          "source": {
+            "kind": "param",
+            "spec": "curl",
+            "state": {
+              "selected": [
+                "fail",
+                "location",
+                "output",
+                "url"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "HTTP başlıklarını göster",
+          "description": "Sayfanın içeriğini indirmeden durum kodunu ve yanıt başlıklarını gösterir.",
+          "command": "curl -I {{url}}",
+          "source": {
+            "kind": "param",
+            "spec": "curl",
+            "state": {
+              "selected": [
+                "head",
+                "url"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "JSON ile API isteği",
+          "description": "Adrese JSON gövdeli POST isteği gönderir.\n\nurl: istek adresi\nveri: JSON metni, örneğin {\"ad\":\"deneme\"}",
+          "command": "curl -X POST -H \"Content-Type: application/json\" -d '{{veri}}' {{url}}",
+          "source": {
+            "kind": "param",
+            "spec": "curl",
+            "state": {
+              "selected": [
+                "data",
+                "header",
+                "method",
+                "url"
+              ],
+              "sudo": false,
+              "values": {
+                "başlık": "Content-Type: application/json",
+                "yöntem": "POST"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "ssh",
+      "description": "Uzak sunucuya güvenli kabuk (shell) bağlantısı açar.",
+      "tags": "Ağ, Uzak",
+      "spec": "ssh",
+      "templates": [
+        {
+          "title": "Sunucuya ssh ile bağlan",
+          "description": "Bir sunucuya güvenli kabuk bağlantısı açar.\n\nkullanıcı: sunucudaki hesap adı\nsunucu: sunucunun adresi veya IP'si",
+          "command": "ssh {{kullanıcı}}@{{sunucu}}",
+          "source": {
+            "kind": "param",
+            "spec": "ssh",
+            "state": {
+              "selected": [
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "grep",
+      "description": "Dosyaların içinde metin ya da desen arar ve eşleşen satırları gösterir.",
+      "tags": "Dosya, Arama, Metin",
+      "spec": "grep",
+      "templates": [
+        {
+          "title": "Dosyalarda metin ara",
+          "description": "Klasördeki tüm dosyalarda metni arar ve bulunan satırları dosya adı ile satır numarasıyla gösterir.\n\nmetin: aranacak metin\nklasör: aramanın yapılacağı klasör, örneğin . (bulunduğun yer)",
+          "command": "grep -rn \"{{metin}}\" {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "grep",
+            "state": {
+              "selected": [
+                "line",
+                "path",
+                "pattern",
+                "recursive"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "ls",
+      "description": "Bir klasörün içindeki dosya ve klasörleri listeler.",
+      "tags": "Temel, Dosya, İzinler, Metin",
+      "spec": "ls",
+      "templates": [
+        {
+          "title": "Dizini listele",
+          "description": "Bulunduğun dizindeki dosya ve klasörleri listeler.",
+          "command": "ls",
+          "source": {
+            "kind": "param",
+            "spec": "ls",
+            "state": {
+              "selected": [],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Gizli dosyalarla ayrıntılı listele",
+          "description": "Gizli dosyaları da izin, sahip, boyut ve tarihleriyle listeler.\n\n-l: ayrıntılı görünüm\n-a: nokta ile başlayan dosyalar dahil",
+          "command": "ls -la",
+          "source": {
+            "kind": "param",
+            "spec": "ls",
+            "state": {
+              "selected": [
+                "all",
+                "long"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Dizindeki öğeleri say",
+          "description": "Gizliler dahil, bulunduğun dizindeki dosya ve klasörlerin sayısını yazar.",
+          "command": "ls -A | wc -l",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "ls -A"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "wc -l"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "cd",
+      "description": "Çalışma dizinini değiştirir.",
+      "tags": "Temel, Dosya",
+      "templates": [
+        {
+          "title": "Dizine geç",
+          "description": "Çalışma dizinini değiştirir.\n\nklasör: gidilecek dizin",
+          "command": "cd {{klasör}}"
+        },
+        {
+          "title": "Üst dizine çık",
+          "description": "Bir üst dizine geçer.\n\nÖnceki dizine dönmek için cd - kullanılır.",
+          "command": "cd .."
+        },
+        {
+          "title": "Ev dizinine git",
+          "description": "Kullanıcının ev dizinine geçer.",
+          "command": "cd ~"
+        }
+      ]
+    },
+    {
+      "title": "pwd",
+      "description": "Bulunulan dizinin tam yolunu gösterir.",
+      "tags": "Temel, Dosya",
+      "templates": [
+        {
+          "title": "Bulunduğun dizini göster",
+          "description": "O anki dizinin tam yolunu yazar.",
+          "command": "pwd"
+        }
+      ]
+    },
+    {
+      "title": "cp",
+      "description": "Dosya ya da klasörleri başka bir yere kopyalar.",
+      "tags": "Temel, Dosya",
+      "spec": "cp",
+      "templates": [
+        {
+          "title": "Dosya kopyala",
+          "description": "Dosyayı kopyalar. Hedefte aynı adlı dosya varsa üzerine yazar; sorması için -i ekle.\n\nkaynak: kopyalanacak dosya\nhedef: yeni dosya adı ya da klasör",
+          "command": "cp {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "cp",
+            "state": {
+              "selected": [
+                "source",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Klasörü içindekilerle kopyala",
+          "description": "Klasörü tüm içeriğiyle kopyalar. İzin ve zamanları da korumak için -r yerine -a kullan.\n\nkaynak: kopyalanacak klasör\nhedef: kopyanın yeri",
+          "command": "cp -r {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "cp",
+            "state": {
+              "selected": [
+                "recursive",
+                "source",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "mv",
+      "description": "Dosya ya da klasörü taşır veya yeniden adlandırır.",
+      "tags": "Temel, Dosya",
+      "spec": "mv",
+      "templates": [
+        {
+          "title": "Taşı ya da yeniden adlandır",
+          "description": "Dosya veya klasörü taşır; aynı dizinde yeni ad verilirse yeniden adlandırır.\n\nDikkat: hedefte aynı adlı dosya varsa üzerine yazar; sorması için -i ekle.",
+          "command": "mv {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "mv",
+            "state": {
+              "selected": [
+                "source",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "rm",
+      "description": "Dosya ya da klasörleri kalıcı olarak siler.",
+      "tags": "Temel, Dosya, Silme, Dikkat",
+      "spec": "rm",
+      "templates": [
+        {
+          "title": "Dosya sil",
+          "description": "Dosyayı onay sorarak siler. Çöp kutusuna gitmez, geri alınamaz.\n\ndosya: silinecek dosya",
+          "command": "rm -i {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "rm",
+            "state": {
+              "selected": [
+                "interactive",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Klasörü tümüyle sil",
+          "description": "Klasörü içindekilerle birlikte, sormadan siler.\n\nDikkat: geri dönüşü yoktur. Çalıştırmadan önce yolu kontrol et.",
+          "command": "rm -rf {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "rm",
+            "state": {
+              "selected": [
+                "force",
+                "recursive",
+                "target"
+              ],
+              "sudo": false,
+              "values": {
+                "dosya": "{{klasör}}"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "mkdir",
+      "description": "Yeni klasörler oluşturur.",
+      "tags": "Temel, Dosya",
+      "spec": "mkdir",
+      "templates": [
+        {
+          "title": "İç içe klasör oluştur",
+          "description": "Klasörü, eksik üst klasörleriyle birlikte oluşturur; zaten varsa hata vermez.\n\nklasör: örneğin üst/alt",
+          "command": "mkdir -p {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "mkdir",
+            "state": {
+              "selected": [
+                "parents",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "chmod",
+      "description": "Dosya ve klasörlerin izinlerini değiştirir.",
+      "tags": "Dosya, İzinler",
+      "templates": [
+        {
+          "title": "Betiği çalıştırılabilir yap",
+          "description": "Dosyaya çalıştırma izni verir.\n\ndosya: örneğin script.sh",
+          "command": "chmod +x {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "chown",
+      "description": "Dosya ve klasörlerin sahibini ve grubunu değiştirir.",
+      "tags": "Dosya, İzinler",
+      "templates": [
+        {
+          "title": "Dosyanın sahibini değiştir",
+          "description": "Dosyanın sahibini ve grubunu değiştirir. Klasörün tüm içeriği için -R ekle.",
+          "command": "sudo chown {{kullanıcı}}:{{grup}} {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "ln",
+      "description": "Dosyalara kısayol (bağlantı) oluşturur.",
+      "tags": "Dosya, Dikkat",
+      "spec": "ln",
+      "templates": [
+        {
+          "title": "Sembolik bağlantı oluştur",
+          "description": "Bir dosya ya da klasöre kısayol oluşturur.\n\nhedef: asıl dosyanın yolu (tam yol önerilir)\nbağlantı: oluşacak bağlantının adı",
+          "command": "ln -s {{hedef}} {{bağlantı}}",
+          "source": {
+            "kind": "param",
+            "spec": "ln",
+            "state": {
+              "selected": [
+                "link",
+                "symbolic",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Var olan bağlantıyı değiştir",
+          "description": "Sembolik bağlantıyı yeni hedefe yönlendirir.\n\nDikkat: aynı adda normal bir dosya varsa onun yerine geçer.",
+          "command": "ln -sfn {{hedef}} {{bağlantı}}",
+          "source": {
+            "kind": "param",
+            "spec": "ln",
+            "state": {
+              "selected": [
+                "force",
+                "link",
+                "no_deref",
+                "symbolic",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Sabit bağlantı oluştur",
+          "description": "Aynı dosya içeriğine ikinci bir ad verir. İkisi de aynı dosya sisteminde olmalı.",
+          "command": "ln {{kaynak}} {{bağlantı}}",
+          "source": {
+            "kind": "param",
+            "spec": "ln",
+            "state": {
+              "selected": [
+                "link",
+                "target"
+              ],
+              "sudo": false,
+              "values": {
+                "hedef": "{{kaynak}}"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "sftp",
+      "description": "SSH üzerinden şifreli dosya aktarımı yapar.",
+      "tags": "Dosya, Uzak, Ağ",
+      "templates": [
+        {
+          "title": "SFTP ile bağlan",
+          "description": "ssh üzerinden şifreli dosya aktarım oturumu açar. İçeride get indirir, put gönderir, bye çıkar.",
+          "command": "sftp {{kullanıcı}}@{{sunucu}}"
+        }
+      ]
+    },
+    {
+      "title": "ftp",
+      "description": "Uzak sunuculara FTP ile bağlanıp dosya aktarır.",
+      "tags": "Dosya, Uzak, Ağ",
+      "templates": [
+        {
+          "title": "FTP sunucusuna bağlan",
+          "description": "Klasik FTP oturumu açar.\n\nDikkat: parola ve veriler şifresiz gider; mümkünse sftp kullan.",
+          "command": "ftp {{sunucu}}"
+        }
+      ]
+    },
+    {
+      "title": "ssh-copy-id",
+      "description": "Açık SSH anahtarını uzak sunucuya kopyalar.",
+      "tags": "Uzak, Ağ, Güvenlik",
+      "templates": [
+        {
+          "title": "SSH anahtarını sunucuya ekle",
+          "description": "Açık anahtarını sunucuya ekler; sonraki girişlerde hesap parolası gerekmez.",
+          "command": "ssh-copy-id {{kullanıcı}}@{{sunucu}}"
+        },
+        {
+          "title": "Belirli anahtarı sunucuya ekle",
+          "description": "Seçilen açık anahtarı, verilen porttaki sunucuya ekler.\n\nanahtar: örneğin ~/.ssh/id_ed25519.pub",
+          "command": "ssh-copy-id -i {{anahtar}} -p {{port}} {{kullanıcı}}@{{sunucu}}"
+        }
+      ]
+    },
+    {
+      "title": "ssh-keygen",
+      "description": "SSH anahtar çiftleri oluşturur, parmak izlerini gösterir ve sunucu kayıtlarını siler.",
+      "tags": "Uzak, Güvenlik",
+      "spec": "ssh-keygen",
+      "templates": [
+        {
+          "title": "SSH anahtarı oluştur",
+          "description": "Yeni bir ed25519 anahtar çifti oluşturur. Dosya yerini ve parolayı sorar; varsayılan yerde anahtar varsa üzerine yazmadan önce sorar.",
+          "command": "ssh-keygen -t ed25519",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "tür": "ed25519"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Anahtarı adlandırarak oluştur",
+          "description": "Ayrı dosyada ed25519 anahtarı oluşturur. Varsayılan anahtara dokunmaz.",
+          "command": "ssh-keygen -t ed25519 -f ~/.ssh/{{ad}} -C \"{{açıklama}}\"",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "comment",
+                "file",
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "dosya": "~/.ssh/{{ad}}",
+                "tür": "ed25519"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Anahtarın parmak izini göster",
+          "description": "Anahtarın uzunluğunu, parmak izini ve türünü yazar.",
+          "command": "ssh-keygen -l -f {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "file",
+                "fingerprint"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Eski sunucu kimliğini sil",
+          "description": "Sunucunun kaydını known_hosts'tan siler. Sunucu yeniden kurulup kimliği değiştiğinde gerekir.\n\nDikkat: değişikliğin nedenini bilmiyorsan önce doğrula.",
+          "command": "ssh-keygen -R {{sunucu}}",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "remove_host"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "wget",
+      "description": "Dosyaları web ve FTP adreslerinden indirir.",
+      "tags": "Dosya, İndirme, Ağ",
+      "templates": [
+        {
+          "title": "wget ile indir",
+          "description": "Dosyayı bulunduğun dizine indirir. Yarım kalan indirmeyi sürdürmek için -c ekle.",
+          "command": "wget {{url}}"
+        }
+      ]
+    },
+    {
+      "title": "which",
+      "description": "Bir komutun çalıştırılabilir dosyasının yolunu bulur.",
+      "tags": "Arama, Sistem",
+      "templates": [
+        {
+          "title": "Komutun yolunu bul",
+          "description": "Çalıştırılabilir komutun hangi yolda bulunduğunu gösterir.\n\nkomut: örneğin python3",
+          "command": "which {{komut}}"
+        }
+      ]
+    },
+    {
+      "title": "find",
+      "description": "Klasör ağacında ada, türe, boyuta ya da değiştirilme zamanına göre dosya arar.",
+      "tags": "Arama, Dosya, Disk",
+      "spec": "find",
+      "templates": [
+        {
+          "title": "Ada göre dosya bul",
+          "description": "Klasörün altında ada uyan dosyaları arar. Büyük/küçük harf ayırmamak için -iname kullan.\n\nklasör: örneğin /var/log\ndesen: örneğin *.log",
+          "command": "find {{klasör}} -name \"{{desen}}\"",
+          "source": {
+            "kind": "param",
+            "spec": "find",
+            "state": {
+              "selected": [
+                "folder",
+                "name"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Büyük dosyaları bul",
+          "description": "100 MB'tan büyük dosyaları listeler.",
+          "command": "find {{klasör}} -type f -size +100M",
+          "source": {
+            "kind": "param",
+            "spec": "find",
+            "state": {
+              "selected": [
+                "folder",
+                "size",
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "boyut": "+100M",
+                "tür": "f"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Son bir günde değişenler",
+          "description": "Son 24 saatte değiştirilmiş dosyaları listeler.",
+          "command": "find {{klasör}} -type f -mtime -1",
+          "source": {
+            "kind": "param",
+            "spec": "find",
+            "state": {
+              "selected": [
+                "folder",
+                "mtime",
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "gün": "-1",
+                "tür": "f"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "cat",
+      "description": "Dosya içeriklerini ekrana yazar ve birleştirir.",
+      "tags": "Temel, Dosya, Metin",
+      "templates": [
+        {
+          "title": "Dosyayı ekrana yaz",
+          "description": "Dosyanın tüm içeriğini ekrana basar. Satır numarası için -n ekle.",
+          "command": "cat {{dosya}}"
+        },
+        {
+          "title": "Dosyaları birleştir",
+          "description": "Dosyaları sırayla birleştirip hedefe yazar.\n\nDikkat: hedefin mevcut içeriği silinir; kaynaklardan biri hedef olmamalı.",
+          "command": "cat {{dosya1}} {{dosya2}} > {{hedef}}",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "cat {{dosya1}} {{dosya2}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": {
+                  "file": "{{hedef}}"
+                },
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "less",
+      "description": "Metin dosyalarını sayfa sayfa okumayı sağlar.",
+      "tags": "Temel, Dosya, Metin",
+      "templates": [
+        {
+          "title": "Dosyayı sayfa sayfa oku",
+          "description": "Büyük dosyaları kaydırarak okur. / arar, n sonraki sonuç, G son satır, q çıkış.",
+          "command": "less {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "more",
+      "description": "Metin dosyalarını ekran ekran gösterir.",
+      "tags": "Dosya, Metin",
+      "templates": [
+        {
+          "title": "more ile oku",
+          "description": "Dosyayı ekran ekran gösterir. Boşluk ilerletir, q çıkar; less daha yeteneklidir.",
+          "command": "more {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "head",
+      "description": "Dosyanın ya da girdinin başındaki satırları ya da baytları yazar.",
+      "tags": "Dosya, Metin",
+      "spec": "head",
+      "templates": [
+        {
+          "title": "Dosyanın başını göster",
+          "description": "Dosyanın ilk 20 satırını yazar.",
+          "command": "head -n 20 {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "head",
+            "state": {
+              "selected": [
+                "file",
+                "lines"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "20"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "tail",
+      "description": "Dosyanın sonundaki satırları yazar; isterse dosyayı canlı izler.",
+      "tags": "Dosya, Metin, Loglar",
+      "spec": "tail",
+      "templates": [
+        {
+          "title": "Dosyanın sonunu göster",
+          "description": "Dosyanın son 20 satırını yazar.",
+          "command": "tail -n 20 {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "tail",
+            "state": {
+              "selected": [
+                "file",
+                "lines"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "20"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Log dosyasını canlı izle",
+          "description": "Dosyaya eklenen satırları anında gösterir. Çıkmak için Ctrl+C.\n\nDosya döndürülürse (logrotate) izlemeyi sürdürmesi için -F kullan.",
+          "command": "tail -f {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "tail",
+            "state": {
+              "selected": [
+                "file",
+                "follow"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "nano",
+      "description": "Terminalde çalışan basit bir metin editörüdür.",
+      "tags": "Dosya, Metin, Editör",
+      "templates": [
+        {
+          "title": "nano ile düzenle",
+          "description": "Basit terminal editörü. Ctrl+O kaydeder, Ctrl+X çıkar, Ctrl+W arar.",
+          "command": "nano {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "vim",
+      "description": "Gelişmiş bir terminal metin editörüdür.",
+      "tags": "Dosya, Metin, Editör",
+      "templates": [
+        {
+          "title": "vim ile düzenle",
+          "description": "Gelişmiş terminal editörü. i yazma kipi, Esc komut kipi, :wq kaydet ve çık, :q! kaydetmeden çık.",
+          "command": "vim {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "wc",
+      "description": "Dosyadaki satır, kelime, karakter ya da bayt sayısını yazar.",
+      "tags": "Dosya, Metin",
+      "spec": "wc",
+      "templates": [
+        {
+          "title": "Satır say",
+          "description": "Dosyadaki satır sayısını yazar.",
+          "command": "wc -l {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "wc",
+            "state": {
+              "selected": [
+                "file",
+                "lines"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Kelime say",
+          "description": "Dosyadaki kelime sayısını yazar.",
+          "command": "wc -w {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "wc",
+            "state": {
+              "selected": [
+                "file",
+                "words"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "sort",
+      "description": "Satırları sıralar; isterse yinelenenleri atar.",
+      "tags": "Metin",
+      "spec": "sort",
+      "templates": [
+        {
+          "title": "Yinelenen satırları at",
+          "description": "Satırları sıralar ve her birini bir kez yazar.",
+          "command": "sort -u {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "sort",
+            "state": {
+              "selected": [
+                "file",
+                "unique"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Yinelenen satırları say",
+          "description": "Aynı satırları gruplar ve en sık geçenden başlayarak sayılarıyla listeler.",
+          "command": "sort {{dosya}} | uniq -c | sort -rn",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort {{dosya}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "uniq -c"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rn"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        },
+        {
+          "title": "Yalnız yinelenenleri göster",
+          "description": "Birden çok kez geçen satırları birer kez yazar.",
+          "command": "sort {{dosya}} | uniq -d",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort {{dosya}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "uniq -d"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "sed",
+      "description": "Metin akışlarını düzenler, değiştirir ve süzer.",
+      "tags": "Metin, Dosya, Dikkat",
+      "templates": [
+        {
+          "title": "Dosyada metin değiştir",
+          "description": "Dosyadaki tüm eşleşmeleri yerinde değiştirir.\n\nDikkat: dosya doğrudan değişir. Yedek için -i.bak kullan; metinde / varsa \\/ yaz.",
+          "command": "sed -i 's/{{eski}}/{{yeni}}/g' {{dosya}}"
+        },
+        {
+          "title": "Belirli satırları göster",
+          "description": "Dosyanın yalnız verilen satır aralığını yazar.\n\nilk, son: satır numaraları",
+          "command": "sed -n '{{ilk}},{{son}}p' {{dosya}}"
+        },
+        {
+          "title": "Eşleşen satırları çıkar",
+          "description": "Desene uyan satırlar olmadan içeriği yazar; dosya değişmez.",
+          "command": "sed '/{{desen}}/d' {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "diff",
+      "description": "İki dosya ya da klasör arasındaki farkları gösterir.",
+      "tags": "Metin, Dosya",
+      "spec": "diff",
+      "templates": [
+        {
+          "title": "İki dosyayı karşılaştır",
+          "description": "Dosyalar arasındaki farkları + ve - satırlarıyla gösterir. Klasörler için -r ekle.",
+          "command": "diff -u {{eski}} {{yeni}}",
+          "source": {
+            "kind": "param",
+            "spec": "diff",
+            "state": {
+              "selected": [
+                "left",
+                "right",
+                "unified"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Klasörleri karşılaştır",
+          "description": "İki klasörde farklı olan ya da yalnız birinde bulunan dosyaları listeler.",
+          "command": "diff -rq {{klasör1}} {{klasör2}}",
+          "source": {
+            "kind": "param",
+            "spec": "diff",
+            "state": {
+              "selected": [
+                "brief",
+                "left",
+                "recursive",
+                "right"
+              ],
+              "sudo": false,
+              "values": {
+                "eski": "{{klasör1}}",
+                "yeni": "{{klasör2}}"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Yan yana karşılaştır",
+          "description": "Yalnız farklı satırları iki sütunda gösterir.",
+          "command": "diff -y --suppress-common-lines {{eski}} {{yeni}}",
+          "source": {
+            "kind": "param",
+            "spec": "diff",
+            "state": {
+              "selected": [
+                "left",
+                "right",
+                "side_by_side",
+                "suppress"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "top",
+      "description": "İşlemleri ve sistem kaynak kullanımını canlı izler.",
+      "tags": "Süreç, Sistem",
+      "templates": [
+        {
+          "title": "İşlemleri canlı izle",
+          "description": "CPU ve RAM kullanımını, çalışan işlemleri canlı gösterir. q ile çıkılır.",
+          "command": "top"
+        }
+      ]
+    },
+    {
+      "title": "htop",
+      "description": "İşlemleri renkli ve etkileşimli olarak izler ve yönetir.",
+      "tags": "Süreç, Sistem",
+      "templates": [
+        {
+          "title": "htop ile işlemleri izle",
+          "description": "top'un renkli ve etkileşimli hâli. F6 sıralar, F9 işlemi sonlandırır, q çıkar.",
+          "command": "htop"
+        }
+      ]
+    },
+    {
+      "title": "ps",
+      "description": "Çalışan işlemleri listeler.",
+      "tags": "Süreç, Arama, awk, Sistem",
+      "templates": [
+        {
+          "title": "Çalışan işlemlerde ara",
+          "description": "Çalışan süreçleri ada göre süzer. grep'in kendisi de sonuçta görünür.\n\nad: örneğin nginx",
+          "command": "ps aux | grep {{ad}}",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "ps aux"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "grep {{ad}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        },
+        {
+          "title": "En çok bellek kullananlar",
+          "description": "En çok RAM kullanan on işlemi bellek yüzdesi, işlem numarası ve komutuyla yazar.",
+          "command": "ps aux | awk 'NR > 1 {print $4, $2, $11}' | sort -rn | head",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "ps aux"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "awk 'NR > 1 {print $4, $2, $11}'"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rn"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "head"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "kill",
+      "description": "İşlemlere sinyal gönderir; genellikle onları sonlandırmak için kullanılır.",
+      "tags": "Süreç, Dikkat",
+      "templates": [
+        {
+          "title": "İşlemi sonlandır",
+          "description": "İşleme düzgünce kapanma sinyali (SIGTERM) gönderir. Önce bunu dene.\n\npid: işlem numarası",
+          "command": "kill {{pid}}"
+        },
+        {
+          "title": "İşlemi zorla sonlandır",
+          "description": "İşlemi anında öldürür; kaydedilmemiş verisi kaybolur.\n\npid: işlem numarası",
+          "command": "kill -9 {{pid}}"
+        }
+      ]
+    },
+    {
+      "title": "lsof",
+      "description": "Açık dosyaları, bağlantıları ve bunları kullanan işlemleri listeler.",
+      "tags": "Süreç, Ağ, Dosya",
+      "spec": "lsof",
+      "templates": [
+        {
+          "title": "Portu kullanan işlemi bul",
+          "description": "Portu kullanan işlemi ve numarasını gösterir. Başka kullanıcıların işlemleri için sudo gerekir.",
+          "command": "lsof -i :{{port}}",
+          "source": {
+            "kind": "param",
+            "spec": "lsof",
+            "state": {
+              "selected": [
+                "internet"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Dosyayı kullanan işlemler",
+          "description": "Dosyayı açık tutan işlemleri gösterir.",
+          "command": "lsof {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "lsof",
+            "state": {
+              "selected": [
+                "file"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "İşlemin açık dosyaları",
+          "description": "İşlemin açık tuttuğu dosyaları ve bağlantıları listeler.",
+          "command": "lsof -p {{pid}}",
+          "source": {
+            "kind": "param",
+            "spec": "lsof",
+            "state": {
+              "selected": [
+                "pid"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Dinlenen TCP portları (lsof)",
+          "description": "Dinlemedeki TCP portlarını işlemleriyle listeler.",
+          "command": "sudo lsof -nP -iTCP -sTCP:LISTEN"
+        }
+      ]
+    },
+    {
+      "title": "df",
+      "description": "Bağlı disklerin ve dosya sistemlerinin boş ve dolu alanını gösterir.",
+      "tags": "Disk, Sistem",
+      "spec": "df",
+      "templates": [
+        {
+          "title": "Disk doluluğu",
+          "description": "Bağlı disklerin toplam, dolu ve boş alanını okunur birimlerle gösterir.",
+          "command": "df -h",
+          "source": {
+            "kind": "param",
+            "spec": "df",
+            "state": {
+              "selected": [
+                "human"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "du",
+      "description": "Klasörlerin ve dosyaların kapladığı disk alanını gösterir.",
+      "tags": "Disk, Dosya, Metin",
+      "spec": "du",
+      "templates": [
+        {
+          "title": "Klasör boyutları",
+          "description": "Bulunduğun dizindeki her öğenin kapladığı alanı gösterir. Gizli dosyalar dahil değildir.",
+          "command": "du -sh *",
+          "source": {
+            "kind": "param",
+            "spec": "du",
+            "state": {
+              "selected": [
+                "human",
+                "path",
+                "summary"
+              ],
+              "sudo": false,
+              "values": {
+                "yol": "*"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Boyuta göre sırala",
+          "description": "Dizindeki öğeleri büyükten küçüğe boyutlarıyla listeler.",
+          "command": "du -sh * | sort -rh",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "du -sh *"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rh"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "free",
+      "description": "RAM ve takas (swap) alanının kullanımını gösterir.",
+      "tags": "Sistem",
+      "spec": "free",
+      "templates": [
+        {
+          "title": "Bellek kullanımı",
+          "description": "RAM ve takas alanı kullanımını gösterir. Asıl boş bellek \"available\" sütunudur.",
+          "command": "free -h",
+          "source": {
+            "kind": "param",
+            "spec": "free",
+            "state": {
+              "selected": [
+                "human"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Belleği sürekli izle",
+          "description": "Bellek kullanımını iki saniyede bir yazar. Çıkmak için Ctrl+C.",
+          "command": "free -h -s 2",
+          "source": {
+            "kind": "param",
+            "spec": "free",
+            "state": {
+              "selected": [
+                "human",
+                "seconds"
+              ],
+              "sudo": false,
+              "values": {
+                "saniye": "2"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "lsblk",
+      "description": "Diskleri, bölümleri ve bağlama noktalarını ağaç biçiminde listeler.",
+      "tags": "Disk, Sistem",
+      "spec": "lsblk",
+      "templates": [
+        {
+          "title": "Diskleri listele",
+          "description": "Diskleri, bölümleri, dosya sistemlerini ve bağlama noktalarını ağaç olarak gösterir.",
+          "command": "lsblk -f",
+          "source": {
+            "kind": "param",
+            "spec": "lsblk",
+            "state": {
+              "selected": [
+                "fs"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Disk modelleri ve boyutları",
+          "description": "Diskleri ve bölümleri model, boyut ve bağlama noktasıyla gösterir.",
+          "command": "lsblk -o NAME,SIZE,TYPE,MODEL,MOUNTPOINTS",
+          "source": {
+            "kind": "param",
+            "spec": "lsblk",
+            "state": {
+              "selected": [
+                "columns"
+              ],
+              "sudo": false,
+              "values": {
+                "sütunlar": "NAME,SIZE,TYPE,MODEL,MOUNTPOINTS"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "uname",
+      "description": "Sistem ve çekirdek bilgilerini gösterir.",
+      "tags": "Sistem",
+      "templates": [
+        {
+          "title": "Sistem ve çekirdek bilgisi",
+          "description": "Çekirdek sürümünü, makine adını ve mimariyi yazar.",
+          "command": "uname -a"
+        }
+      ]
+    },
+    {
+      "title": "tar",
+      "description": "Dosyaları arşivler, sıkıştırır ve arşivden çıkarır.",
+      "tags": "Arşiv, Dosya",
+      "spec": "tar",
+      "templates": [
+        {
+          "title": "Sıkıştırmasız arşiv",
+          "description": "Klasörü sıkıştırmadan tek dosyada toplar.",
+          "command": "tar -cvf yedek.tar klasor/",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "create",
+                "file",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar",
+                "hedef": "klasor/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": ".tar.gz oluştur",
+          "description": "Klasörü gzip ile sıkıştırılmış arşive koyar.",
+          "command": "tar -czvf yedek.tar.gz klasor/",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "create",
+                "file",
+                "gzip",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz",
+                "hedef": "klasor/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": ".tar.gz aç",
+          "description": "Arşivi bulunduğun klasöre çıkarır.",
+          "command": "tar -xzvf yedek.tar.gz",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "extract",
+                "file",
+                "gzip",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Belirli klasöre çıkar",
+          "description": "Arşivi verilen klasöre çıkarır; klasör var olmalı.",
+          "command": "tar -xzvf yedek.tar.gz -C /hedef/dizin",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "directory",
+                "extract",
+                "file",
+                "gzip",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "dizin": "/hedef/dizin",
+                "file": "yedek.tar.gz"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "İçeriği listele",
+          "description": "Arşivi açmadan içindekileri gösterir.",
+          "command": "tar -tvf yedek.tar.gz",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "file",
+                "list",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Logları hariç tutarak yedekle",
+          "description": ".log dosyalarını atlayarak klasörü yedekler.",
+          "command": "tar -czvf yedek.tar.gz --exclude='*.log' proje/",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "create",
+                "exclude",
+                "file",
+                "gzip",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "desen": "'*.log'",
+                "file": "yedek.tar.gz",
+                "hedef": "proje/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Arşivden tek dosya çek",
+          "description": "Yalnız verilen yolu çıkarır; yol arşivde göründüğü gibi yazılır.",
+          "command": "tar -xzvf yedek.tar.gz yol/dosya.txt",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "extract",
+                "file",
+                "gzip",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz",
+                "hedef": "yol/dosya.txt"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "unzip",
+      "description": "Zip arşivlerini açar, içeriğini listeler ya da bütünlüğünü sınar.",
+      "tags": "Arşiv, Dosya",
+      "spec": "unzip",
+      "templates": [
+        {
+          "title": "Zip dosyasını aç",
+          "description": "Zip arşivini verilen klasöre açar.",
+          "command": "unzip {{arşiv}} -d {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "unzip",
+            "state": {
+              "selected": [
+                "archive",
+                "dir"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Zip içeriğini listele",
+          "description": "Arşivdeki dosyaları açmadan listeler.",
+          "command": "unzip -l {{arşiv}}",
+          "source": {
+            "kind": "param",
+            "spec": "unzip",
+            "state": {
+              "selected": [
+                "archive",
+                "list"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Zip arşivini sına",
+          "description": "Arşivin bozuk olup olmadığını denetler.",
+          "command": "unzip -t {{arşiv}}",
+          "source": {
+            "kind": "param",
+            "spec": "unzip",
+            "state": {
+              "selected": [
+                "archive",
+                "test"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "systemctl",
+      "description": "systemd servislerini ve zamanlayıcılarını yönetir.",
+      "tags": "Servis, Sistem",
+      "templates": [
+        {
+          "title": "Servis durumunu göster",
+          "description": "Servisin çalışıp çalışmadığını ve son kayıtlarını gösterir.",
+          "command": "systemctl status {{servis}}"
+        },
+        {
+          "title": "Servisi yeniden başlat",
+          "description": "Servisi durdurup yeniden başlatır.",
+          "command": "sudo systemctl restart {{servis}}"
+        },
+        {
+          "title": "Servisi etkinleştir ve başlat",
+          "description": "Servisi hemen başlatır ve her açılışta başlamasını sağlar.",
+          "command": "sudo systemctl enable --now {{servis}}"
+        },
+        {
+          "title": "Hata veren servisler",
+          "description": "Başlatılamayan ya da çöken servisleri listeler.",
+          "command": "systemctl --failed"
+        },
+        {
+          "title": "Servisi başlat",
+          "description": "Servisi şimdi başlatır; açılışta başlamasını etkilemez.",
+          "command": "sudo systemctl start {{servis}}"
+        },
+        {
+          "title": "Servisi durdur",
+          "description": "Çalışan servisi durdurur; açılışta yeniden başlayabilir.",
+          "command": "sudo systemctl stop {{servis}}"
+        },
+        {
+          "title": "Servisi devre dışı bırak",
+          "description": "Servisi durdurur ve açılışta başlamasını kapatır.",
+          "command": "sudo systemctl disable --now {{servis}}"
+        },
+        {
+          "title": "Çalışan servisleri listele",
+          "description": "O an çalışan servisleri listeler.",
+          "command": "systemctl list-units --type=service --state=running"
+        },
+        {
+          "title": "Zamanlayıcıları listele",
+          "description": "Etkin zamanlayıcıları, son ve sonraki çalışma zamanlarıyla gösterir.",
+          "command": "systemctl list-timers"
+        },
+        {
+          "title": "Servis dosyalarını yeniden oku",
+          "description": "Servis dosyası değiştirildikten sonra systemd'nin ayarları yeniden okumasını sağlar.",
+          "command": "sudo systemctl daemon-reload"
+        }
+      ]
+    },
+    {
+      "title": "fd",
+      "description": "Dosyaları hızlıca bulur; find'a sade bir alternatiftir.",
+      "tags": "Modern, Arama, Dosya, Dikkat",
+      "templates": [
+        {
+          "title": "fd ile dosya bul",
+          "description": "find'ın hızlı ve sade alternatifi. Gizli ve .gitignore'daki dosyaları atlar; dahil etmek için -HI ekle.",
+          "command": "fd {{desen}}"
+        },
+        {
+          "title": "fd ile uzantıya göre bul",
+          "description": "Verilen uzantıdaki dosyaları listeler.\n\nuzantı: noktasız, örneğin pdf",
+          "command": "fd -e {{uzantı}}"
+        },
+        {
+          "title": "Uzantıya göre bul ve taşı (fd)",
+          "description": "Verilen uzantıdaki bütün dosyaları tek seferde klasöre taşır.\n\nAynı adlı dosyalar birbirinin üzerine yazabilir.",
+          "command": "fd -e {{uzantı}} -X mv {} {{klasör}}"
+        }
+      ]
+    },
+    {
+      "title": "rg",
+      "description": "Dosya içeriklerinde çok hızlı metin arar (ripgrep).",
+      "tags": "Modern, Arama, Metin",
+      "templates": [
+        {
+          "title": "ripgrep ile metin ara",
+          "description": "grep'in çok hızlı alternatifi; .gitignore'daki dosyaları atlar.\n\nmetin: aranacak düzenli ifade (düz metin için -F)\nklasör: örneğin src/",
+          "command": "rg \"{{metin}}\" {{klasör}}"
+        }
+      ]
+    },
+    {
+      "title": "bat",
+      "description": "Dosyaları sözdizimi renkleriyle ve satır numaralarıyla gösterir.",
+      "tags": "Modern, Dosya, Metin",
+      "templates": [
+        {
+          "title": "bat ile dosya göster",
+          "description": "Dosyayı sözdizimi renkleri ve satır numaralarıyla gösteren cat alternatifi.",
+          "command": "bat {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "eza",
+      "description": "ls yerine geçen, renkli ve Git bilgili bir listeleme aracıdır.",
+      "tags": "Modern, Dosya, Git",
+      "templates": [
+        {
+          "title": "eza ile listele",
+          "description": "ls'in renkli alternatifi; Git durumunu da gösterir. Simgeler için --icons ekle.",
+          "command": "eza -la --git"
+        },
+        {
+          "title": "eza ile ağaç görünümü",
+          "description": "Klasör yapısını iki seviye derinliğe kadar ağaç olarak gösterir.",
+          "command": "eza --tree --level=2"
+        }
+      ]
+    },
+    {
+      "title": "z",
+      "description": "Sık kullanılan dizinlere kısa adlarla hızlıca geçer (zoxide).",
+      "tags": "Modern, Dosya",
+      "templates": [
+        {
+          "title": "zoxide ile dizine atla",
+          "description": "Sık kullandığın dizine adının bir parçasıyla geçer.\n\nKabukta zoxide init etkin olmalı, örneğin zsh için: eval \"$(zoxide init zsh)\"",
+          "command": "z {{ad}}"
+        }
+      ]
+    },
+    {
+      "title": "btop",
+      "description": "CPU, bellek, disk ve ağ kullanımını grafiksel olarak izler.",
+      "tags": "Modern, Sistem, Süreç",
+      "templates": [
+        {
+          "title": "btop ile sistemi izle",
+          "description": "CPU, RAM, disk ve ağı grafiksel arayüzde izler. q ile çıkılır.",
+          "command": "btop"
+        }
+      ]
+    },
+    {
+      "title": "ncdu",
+      "description": "Disk kullanımını etkileşimli olarak gezdirir ve analiz eder.",
+      "tags": "Modern, Disk",
+      "templates": [
+        {
+          "title": "ncdu ile disk analizi",
+          "description": "Klasörleri boyuta göre etkileşimli gezdirir. d seçili öğeyi siler, q çıkar.",
+          "command": "ncdu {{klasör}}"
+        }
+      ]
+    },
+    {
+      "title": "dust",
+      "description": "Disk kullanımını çubuk grafikli ağaç olarak gösterir.",
+      "tags": "Modern, Disk",
+      "templates": [
+        {
+          "title": "dust ile disk analizi",
+          "description": "En çok yer kaplayan klasörleri çubuk grafikli ağaç olarak gösterir.",
+          "command": "dust"
+        }
+      ]
+    },
+    {
+      "title": "ip",
+      "description": "Ağ arayüzlerini, IP adreslerini ve yönlendirmeyi gösterir ve yönetir.",
+      "tags": "Ağ",
+      "templates": [
+        {
+          "title": "IP adreslerini göster",
+          "description": "Ağ arayüzlerini ve IP adreslerini listeler. Kısa çıktı için ip -br a.",
+          "command": "ip a"
+        },
+        {
+          "title": "Yönlendirme tablosu",
+          "description": "Yönlendirme tablosunu gösterir; \"default via\" satırı varsayılan ağ geçididir.",
+          "command": "ip r"
+        }
+      ]
+    },
+    {
+      "title": "ss",
+      "description": "Ağ soketlerini ve dinlenen portları gösterir.",
+      "tags": "Ağ, Süreç, Güvenlik",
+      "templates": [
+        {
+          "title": "Dinlenen portlar",
+          "description": "Dinlemedeki TCP ve UDP portlarını ilgili işlemlerle listeler. Tüm işlem adları için sudo gerekir.",
+          "command": "ss -tulnp"
+        }
+      ]
+    },
+    {
+      "title": "dig",
+      "description": "DNS sorgularını ayrıntılı biçimde yapar.",
+      "tags": "Ağ, DNS",
+      "templates": [
+        {
+          "title": "DNS sorgula (dig)",
+          "description": "Alan adının IP adreslerini kısa biçimde yazar. Başka kayıt için MX, TXT gibi tür ekle.\n\nalan adı: örneğin google.com",
+          "command": "dig {{alan adı}} +short"
+        }
+      ]
+    },
+    {
+      "title": "nslookup",
+      "description": "DNS kayıtlarını sorgular.",
+      "tags": "Ağ, DNS",
+      "templates": [
+        {
+          "title": "DNS sorgula (nslookup)",
+          "description": "Alan adının DNS kaydını ve yanıtlayan sunucuyu gösterir.",
+          "command": "nslookup {{alan adı}}"
+        }
+      ]
+    },
+    {
+      "title": "ping",
+      "description": "Bir sunucuya ulaşılabilirliği ve gecikmeyi ölçer.",
+      "tags": "Ağ",
+      "templates": [
+        {
+          "title": "Sunucuya ping at",
+          "description": "Dört paket göndererek erişilebilirliği, gecikmeyi ve paket kaybını ölçer.",
+          "command": "ping -c 4 {{sunucu}}"
+        }
+      ]
+    },
+    {
+      "title": "mtr",
+      "description": "ping ve traceroute'u birleştirerek ağ yolunu test eder.",
+      "tags": "Ağ",
+      "templates": [
+        {
+          "title": "mtr ile yol ve kayıp testi",
+          "description": "ping ve traceroute'u birleştirir; yoldaki her durağın gecikme ve kaybını canlı gösterir.",
+          "command": "mtr {{sunucu}}"
+        }
+      ]
+    },
+    {
+      "title": "tcpdump",
+      "description": "Ağ arayüzünden geçen paketleri yakalar ve gösterir.",
+      "tags": "Ağ, Güvenlik",
+      "templates": [
+        {
+          "title": "Ağ paketlerini yakala",
+          "description": "Arayüzden geçen, belirtilen porttaki paketleri canlı gösterir. Dosyaya yazmak için -w dosya.pcap ekle.\n\narayüz: ip a ile bulunur, örneğin eth0\nport: örneğin 80",
+          "command": "sudo tcpdump -i {{arayüz}} port {{port}}"
+        }
+      ]
+    },
+    {
+      "title": "ufw",
+      "description": "Uncomplicated Firewall güvenlik duvarını yönetir.",
+      "tags": "Ağ, Güvenlik",
+      "templates": [
+        {
+          "title": "Güvenlik duvarı durumu (ufw)",
+          "description": "ufw'nin etkin olup olmadığını ve kurallarını gösterir.",
+          "command": "sudo ufw status verbose"
+        },
+        {
+          "title": "Porta izin ver (ufw)",
+          "description": "TCP portunu dışarıdan gelen bağlantılara açar.\n\nport: örneğin 22",
+          "command": "sudo ufw allow {{port}}/tcp"
+        }
+      ]
+    },
+    {
+      "title": "firewall-cmd",
+      "description": "firewalld güvenlik duvarını komut satırından yönetir.",
+      "tags": "Ağ, Güvenlik",
+      "templates": [
+        {
+          "title": "Güvenlik duvarı kuralları (firewalld)",
+          "description": "Varsayılan bölgedeki açık servisleri, portları ve kuralları listeler.",
+          "command": "sudo firewall-cmd --list-all"
+        },
+        {
+          "title": "Porta izin ver (firewalld)",
+          "description": "TCP portunu kalıcı olarak açar ve kuralları yeniden yükler.",
+          "command": "sudo firewall-cmd --permanent --add-port={{port}}/tcp && sudo firewall-cmd --reload",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sudo firewall-cmd --permanent --add-port={{port}}/tcp"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "and"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sudo firewall-cmd --reload"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "docker",
+      "description": "Konteynerleri, imajları ve compose servislerini yönetir.",
+      "tags": "Docker, Konteyner, İmaj, Loglar, Silme, Dikkat, Disk, Compose",
+      "templates": [
+        {
+          "title": "Konteyner başlat (örnek nginx)",
+          "description": "nginx'i arka planda başlatır; http://localhost:8080 adresinden açılır.\n\n-d: arka planda\n-p: bilgisayar portu:konteyner portu\n--name: konteynerin adı",
+          "command": "docker run -d -p 8080:80 --name web nginx"
+        },
+        {
+          "title": "Çalışan konteynerler",
+          "description": "Çalışan konteynerleri listeler.",
+          "command": "docker ps"
+        },
+        {
+          "title": "Tüm konteynerler",
+          "description": "Duranlar dahil bütün konteynerleri listeler.",
+          "command": "docker ps -a"
+        },
+        {
+          "title": "İmajları listele",
+          "description": "Yerel makinedeki imajları boyutlarıyla listeler.",
+          "command": "docker images"
+        },
+        {
+          "title": "İmaj indir",
+          "description": "Kayıt defterinden imaj indirir.\n\nimaj: örneğin ubuntu:latest",
+          "command": "docker pull {{imaj}}"
+        },
+        {
+          "title": "İmaj oluştur",
+          "description": "Bulunduğun dizindeki Dockerfile'dan imaj oluşturur.\n\nad: örneğin uygulama:v1",
+          "command": "docker build -t {{ad}} ."
+        },
+        {
+          "title": "Konteyner loglarını izle",
+          "description": "Konteynerin çıktısını canlı takip eder. Yalnız son satırlar için --tail 100 ekle.",
+          "command": "docker logs -f {{konteyner}}"
+        },
+        {
+          "title": "Konteynerin içine gir",
+          "description": "Çalışan konteynerde kabuk açar. bash yoksa sh yaz.",
+          "command": "docker exec -it {{konteyner}} bash"
+        },
+        {
+          "title": "Konteyneri durdur ve sil",
+          "description": "Konteyneri durdurur, durursa siler. Birim (volume) dışındaki verisi kaybolur.",
+          "command": "docker stop {{konteyner}} && docker rm {{konteyner}}",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "docker stop {{konteyner}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "and"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "docker rm {{konteyner}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        },
+        {
+          "title": "Docker'ı temizle",
+          "description": "Duran konteynerleri, kullanılmayan ağları, tüm kullanılmayan imajları ve derleme önbelleğini onay sorarak siler.",
+          "command": "docker system prune -a"
+        },
+        {
+          "title": "Docker disk kullanımı",
+          "description": "İmaj, konteyner, birim ve önbelleğin kapladığı alanı gösterir.",
+          "command": "docker system df"
+        },
+        {
+          "title": "Servisleri ayağa kaldır",
+          "description": "Bulunduğun dizindeki compose.yml servislerini arka planda başlatır.",
+          "command": "docker compose up -d"
+        },
+        {
+          "title": "Servisleri durdur",
+          "description": "compose servislerini durdurup konteynerleri ve ağları kaldırır. Birimler korunur; -v eklenirse onlar da silinir.",
+          "command": "docker compose down"
+        },
+        {
+          "title": "Compose loglarını izle",
+          "description": "Bütün compose servislerinin loglarını canlı gösterir.",
+          "command": "docker compose logs -f"
+        }
+      ]
+    },
+    {
+      "title": "podman",
+      "description": "Root yetkisi gerektirmeden konteyner çalıştırır ve yönetir.",
+      "tags": "Podman, Konteyner, İmaj",
+      "templates": [
+        {
+          "title": "Podman konteynerini başlat (örnek nginx)",
+          "description": "nginx'i root yetkisi ve arka plan servisi olmadan başlatır.",
+          "command": "podman run -d -p 8080:80 --name web docker.io/library/nginx"
+        },
+        {
+          "title": "Podman konteynerleri",
+          "description": "Duranlar dahil Podman konteynerlerini listeler.",
+          "command": "podman ps -a"
+        },
+        {
+          "title": "Podman imajları",
+          "description": "Podman'ın yerel imajlarını listeler.",
+          "command": "podman images"
+        }
+      ]
+    },
+    {
+      "title": "podman-compose",
+      "description": "compose.yml dosyasındaki servisleri Podman ile çalıştırır.",
+      "tags": "Podman, Konteyner, Compose",
+      "templates": [
+        {
+          "title": "Podman ile servisleri başlat",
+          "description": "compose.yml dosyasındaki servisleri Podman ile arka planda başlatır.",
+          "command": "podman-compose up -d"
+        }
+      ]
+    },
+    {
+      "title": "pnpm",
+      "description": "Node.js projelerinin bağımlılıklarını hızlı ve verimli yönetir.",
+      "tags": "pnpm, Paket, Node, Disk",
+      "templates": [
+        {
+          "title": "Bağımlılıkları kur",
+          "description": "package.json'daki bağımlılıkları kurar. CI'da kilit dosyasına tam uymak için --frozen-lockfile ekle.",
+          "command": "pnpm install"
+        },
+        {
+          "title": "Paket ekle",
+          "description": "Paketi projeye bağımlılık olarak ekler.",
+          "command": "pnpm add {{paket}}"
+        },
+        {
+          "title": "Geliştirme paketi ekle",
+          "description": "Paketi yalnız geliştirmede kullanılmak üzere (devDependencies) ekler.",
+          "command": "pnpm add -D {{paket}}"
+        },
+        {
+          "title": "Paketi kaldır",
+          "description": "Paketi projeden ve package.json'dan kaldırır.",
+          "command": "pnpm remove {{paket}}"
+        },
+        {
+          "title": "Geliştirme sunucusunu başlat",
+          "description": "package.json'daki \"dev\" betiğini çalıştırır.",
+          "command": "pnpm dev"
+        },
+        {
+          "title": "Projeyi derle",
+          "description": "package.json'daki \"build\" betiğini çalıştırır.",
+          "command": "pnpm build"
+        },
+        {
+          "title": "Eski paketleri göster",
+          "description": "Yeni sürümü çıkmış bağımlılıkları listeler.",
+          "command": "pnpm outdated"
+        },
+        {
+          "title": "Paketleri etkileşimli güncelle",
+          "description": "Güncellenecek paketleri listeden seçtirir; ana sürüm atlamaları da sunulur.",
+          "command": "pnpm update -i --latest"
+        },
+        {
+          "title": "Kurmadan paket çalıştır",
+          "description": "Paketi geçici olarak indirip komutunu çalıştırır (npx karşılığı).",
+          "command": "pnpm dlx {{paket}}"
+        },
+        {
+          "title": "Kullanılmayan paket deposunu temizle",
+          "description": "Hiçbir projenin kullanmadığı paketleri ortak depodan siler.",
+          "command": "pnpm store prune"
+        }
+      ]
+    },
+    {
+      "title": "yay",
+      "description": "Arch Linux için depo ve AUR paketlerini yöneten bir yardımcıdır.",
+      "tags": "yay, Paket, Arch, Sistem, Arama, Silme, Dikkat",
+      "templates": [
+        {
+          "title": "Sistemi güncelle (yay)",
+          "description": "Depo ve AUR paketlerinin hepsini günceller; yay -Syu ile aynıdır.",
+          "command": "yay"
+        },
+        {
+          "title": "Paket ara ve kur (yay)",
+          "description": "Depolarda ve AUR'da arar, sonuçlardan seçtirip kurar.",
+          "command": "yay {{ad}}"
+        },
+        {
+          "title": "Paket kur (yay)",
+          "description": "Paketi depodan ya da AUR'dan kurar.",
+          "command": "yay -S {{paket}}"
+        },
+        {
+          "title": "Paketi bağımlılıklarıyla kaldır (yay)",
+          "description": "Paketi, başka paketin kullanmadığı bağımlılıklarını ve sistem ayar dosyalarını kaldırır.",
+          "command": "yay -Rns {{paket}}"
+        },
+        {
+          "title": "Bekleyen güncellemeler (yay)",
+          "description": "Güncellemesi olan paketleri listeler.",
+          "command": "yay -Qu"
+        },
+        {
+          "title": "AUR'dan kurulanlar",
+          "description": "Resmî depolarda bulunmayan (AUR ya da elle kurulmuş) paketleri listeler.",
+          "command": "yay -Qm"
+        },
+        {
+          "title": "Artık bağımlılıkları temizle (yay)",
+          "description": "Artık hiçbir paketin gerektirmediği bağımlılıkları kaldırır.",
+          "command": "yay -Yc"
+        },
+        {
+          "title": "Sorgusuz sistem güncelleme (yay)",
+          "description": "Depolardaki ve AUR'daki bütün paketleri onay sormadan günceller.\n\nNe değişeceğini görmeden kurar; önce yay -Qu ile bakmak daha güvenlidir.",
+          "command": "yay -Syu --noconfirm"
+        },
+        {
+          "title": "Yetim paketleri sil (yay)",
+          "description": "Artık hiçbir paketin gerektirmediği bağımlılıkları ayarlarıyla birlikte kaldırır.",
+          "command": "yay -Rns $(pacman -Qdtq)"
+        }
+      ]
+    },
+    {
+      "title": "pacman",
+      "description": "Arch Linux'un resmî depo paket yöneticisidir.",
+      "tags": "pacman, Paket, Arch, Sistem, Arama, Silme, Dosya",
+      "templates": [
+        {
+          "title": "Sistemi güncelle (pacman)",
+          "description": "Yalnız resmî depolardaki paketleri günceller.",
+          "command": "sudo pacman -Syu"
+        },
+        {
+          "title": "Dosya hangi pakete ait",
+          "description": "Dosyayı kuran paketi gösterir.",
+          "command": "pacman -Qo {{dosya}}"
+        },
+        {
+          "title": "Paket kur (pacman)",
+          "description": "Paketi resmî depolardan kurar.",
+          "command": "sudo pacman -S {{paket}}"
+        },
+        {
+          "title": "Paketi bağımlılıklarıyla kaldır (pacman)",
+          "description": "Paketi, başka paketin gerektirmediği bağımlılıklarını ve sistem ayar dosyalarını kaldırır.",
+          "command": "sudo pacman -Rns {{paket}}"
+        },
+        {
+          "title": "Depolarda paket ara (pacman)",
+          "description": "Resmî depolarda ad ve açıklamaya göre arar.",
+          "command": "pacman -Ss {{ad}}"
+        },
+        {
+          "title": "Kurulu paketin bilgisi",
+          "description": "Kurulu paketin sürümünü, boyutunu ve bağımlılıklarını gösterir.",
+          "command": "pacman -Qi {{paket}}"
+        },
+        {
+          "title": "Paketin dosyalarını listele",
+          "description": "Kurulu paketin sisteme koyduğu dosyaları listeler.",
+          "command": "pacman -Ql {{paket}}"
+        },
+        {
+          "title": "Kendi kurduğun paketler",
+          "description": "Bağımlılık olarak değil, doğrudan kurulmuş paketleri listeler.",
+          "command": "pacman -Qe"
+        },
+        {
+          "title": "Yetim paketler",
+          "description": "Bağımlılık olarak kurulmuş, artık hiçbir paketin gerektirmediği paketleri listeler.",
+          "command": "pacman -Qdt"
+        }
+      ]
+    },
+    {
+      "title": "paccache",
+      "description": "pacman paket önbelleğini temizler.",
+      "tags": "pacman, Paket, Arch, Disk, Silme",
+      "templates": [
+        {
+          "title": "Paket önbelleğini temizle",
+          "description": "Her paketin son üç sürümünü bırakıp eski paket dosyalarını siler. pacman-contrib paketindedir.",
+          "command": "sudo paccache -r"
+        },
+        {
+          "title": "Önbellekte ne silinecek",
+          "description": "Hiçbir şey silmeden, temizlenecek eski paketleri ve kazanılacak alanı gösterir.",
+          "command": "paccache -d"
+        },
+        {
+          "title": "Kaldırılmış paketlerin önbelleğini sil",
+          "description": "Artık kurulu olmayan paketlerin önbellekteki tüm sürümlerini siler.",
+          "command": "sudo paccache -ruk0"
+        }
+      ]
+    },
+    {
+      "title": "flutter",
+      "description": "Flutter uygulamalarını oluşturur, derler ve çalıştırır.",
+      "tags": "Flutter, Mobil, Paket, Android",
+      "templates": [
+        {
+          "title": "Flutter kurulumunu denetle",
+          "description": "Flutter, Android araçları ve cihazlarla ilgili eksikleri ayrıntılı gösterir.",
+          "command": "flutter doctor -v"
+        },
+        {
+          "title": "Flutter projesi oluştur",
+          "description": "Yeni Flutter projesi oluşturur.\n\nad: küçük harf ve alt çizgi, örneğin yeni_uygulama",
+          "command": "flutter create {{ad}}"
+        },
+        {
+          "title": "Flutter paketlerini getir",
+          "description": "pubspec.yaml'daki bağımlılıkları indirir.",
+          "command": "flutter pub get"
+        },
+        {
+          "title": "Flutter paketi ekle",
+          "description": "Paketi pubspec.yaml'a ekler ve indirir.",
+          "command": "flutter pub add {{paket}}"
+        },
+        {
+          "title": "Cihazları listele",
+          "description": "Uygulamanın çalıştırılabileceği bağlı cihaz ve emülatörleri listeler.",
+          "command": "flutter devices"
+        },
+        {
+          "title": "Uygulamayı çalıştır",
+          "description": "Uygulamayı bağlı cihazda başlatır. r sıcak yeniler, R yeniden başlatır, q çıkar.",
+          "command": "flutter run"
+        },
+        {
+          "title": "Uygulamayı seçili cihazda çalıştır",
+          "description": "Uygulamayı verilen cihazda başlatır.\n\ncihaz: flutter devices çıktısındaki kimlik, örneğin chrome ya da linux",
+          "command": "flutter run -d {{cihaz}}"
+        },
+        {
+          "title": "Yayın APK'sı derle",
+          "description": "Android için yayın APK'sı üretir: build/app/outputs/flutter-apk/",
+          "command": "flutter build apk --release"
+        },
+        {
+          "title": "Play Store paketi derle",
+          "description": "Google Play'e yüklenecek AAB dosyasını üretir.",
+          "command": "flutter build appbundle"
+        },
+        {
+          "title": "Flutter derleme dosyalarını temizle",
+          "description": "build ve .dart_tool klasörlerini siler. Ardından flutter pub get gerekir.",
+          "command": "flutter clean"
+        },
+        {
+          "title": "Flutter kodunu denetle",
+          "description": "Dart kodundaki hata ve uyarıları listeler.",
+          "command": "flutter analyze"
+        },
+        {
+          "title": "Flutter testlerini çalıştır",
+          "description": "test/ klasöründeki testleri çalıştırır.",
+          "command": "flutter test"
+        },
+        {
+          "title": "Flutter'ı yükselt",
+          "description": "Flutter SDK'yı bulunduğu kanalın son sürümüne yükseltir.",
+          "command": "flutter upgrade"
+        }
+      ]
+    },
+    {
+      "title": "adb",
+      "description": "Android cihazlarla iletişim kurar; uygulama yükler, dosya aktarır ve loglarını izler.",
+      "tags": "Android, Mobil, Loglar, Dosya, Ağ, Silme",
+      "templates": [
+        {
+          "title": "Bağlı Android cihazlar",
+          "description": "USB ya da ağ üzerinden bağlı Android cihazları listeler.",
+          "command": "adb devices"
+        },
+        {
+          "title": "APK yükle",
+          "description": "APK'yı bağlı cihaza yükler.\n\n-r: varsa verisini koruyarak günceller",
+          "command": "adb install -r {{dosya}}"
+        },
+        {
+          "title": "Android loglarını izle",
+          "description": "Cihazın loglarını canlı gösterir. Yalnız hatalar için \"*:E\" ekle.",
+          "command": "adb logcat"
+        },
+        {
+          "title": "Android kabuğunu aç",
+          "description": "Bağlı cihazda komut satırı açar.",
+          "command": "adb shell"
+        },
+        {
+          "title": "Cihaza dosya gönder",
+          "description": "Dosyayı Android cihaza kopyalar.\n\nhedef: örneğin /sdcard/Download/",
+          "command": "adb push {{kaynak}} {{hedef}}"
+        },
+        {
+          "title": "Cihazdan dosya al",
+          "description": "Android cihazdaki dosyayı bilgisayara kopyalar.",
+          "command": "adb pull {{kaynak}} {{hedef}}"
+        },
+        {
+          "title": "Cihaza ağ üzerinden bağlan",
+          "description": "Kablosuz hata ayıklaması açık cihaza bağlanır. Android 11 ve sonrasında önce adb pair gerekir.",
+          "command": "adb connect {{adres}}:{{port}}"
+        },
+        {
+          "title": "Uygulamayı cihazdan kaldır",
+          "description": "Uygulamayı verisiyle birlikte kaldırır.\n\npaket: örneğin com.ornek.uygulama",
+          "command": "adb uninstall {{paket}}"
+        }
+      ]
+    },
+    {
+      "title": "git",
+      "description": "Kaynak kodu sürümlendirir; commit, dal ve uzak depo işlemlerini yönetir.",
+      "tags": "Git, İndirme, Uzak, Dikkat, Arama",
+      "templates": [
+        {
+          "title": "Git durumunu göster",
+          "description": "Dalı ve değişen dosyaları kısa biçimde gösterir.",
+          "command": "git status -sb"
+        },
+        {
+          "title": "Değişiklikleri göster",
+          "description": "Henüz hazırlanmamış değişiklikleri gösterir. Hazırlananlar için --staged ekle.",
+          "command": "git diff"
+        },
+        {
+          "title": "Commit oluştur",
+          "description": "git add ile hazırlanan değişiklikleri kaydeder.",
+          "command": "git commit -m \"{{mesaj}}\""
+        },
+        {
+          "title": "Yeni dal aç",
+          "description": "Yeni dal oluşturup ona geçer.",
+          "command": "git switch -c {{dal}}"
+        },
+        {
+          "title": "Git geçmişini grafikle göster",
+          "description": "Bütün dallardaki son 30 commit'i grafik olarak gösterir.",
+          "command": "git log --oneline --graph --all -n 30"
+        },
+        {
+          "title": "Değişiklikleri rafa kaldır",
+          "description": "Yeni dosyalar dahil değişiklikleri kenara koyar; git stash pop geri getirir.",
+          "command": "git stash push -u"
+        },
+        {
+          "title": "Son commit'i geri al",
+          "description": "Son commit'i kaldırır, değişiklikler hazırlanmış olarak kalır.\n\nGönderilmiş (push) commit için git revert kullan.",
+          "command": "git reset --soft HEAD~1"
+        },
+        {
+          "title": "Dosyaları commit'e hazırla",
+          "description": "Dosyadaki değişiklikleri hazırlar. Tüm değişiklikler için dosya yerine . yaz.",
+          "command": "git add {{dosya}}"
+        },
+        {
+          "title": "Depoyu klonla",
+          "description": "Uzak depoyu bulunduğun dizine indirir.",
+          "command": "git clone {{url}}"
+        },
+        {
+          "title": "Uzak değişiklikleri al",
+          "description": "Uzak değişiklikleri alır ve yerel commit'lerini onların üstüne dizer.",
+          "command": "git pull --rebase"
+        },
+        {
+          "title": "Yeni dalı gönder",
+          "description": "Bulunduğun dalı uzak depoya gönderir ve takip bağlantısını kurar.",
+          "command": "git push -u origin HEAD"
+        },
+        {
+          "title": "Dalları listele",
+          "description": "Yerel ve uzak dalları son commit'leriyle listeler.",
+          "command": "git branch -a -vv"
+        },
+        {
+          "title": "Dala geç",
+          "description": "Var olan dala geçer. Önceki dal için git switch - kullanılır.",
+          "command": "git switch {{dal}}"
+        },
+        {
+          "title": "Dosyadaki değişikliği geri al",
+          "description": "Dosyanın hazırlanmamış değişikliklerini atar.\n\nDikkat: atılan değişiklikler geri gelmez.",
+          "command": "git restore {{dosya}}"
+        },
+        {
+          "title": "Hazırlanan dosyayı geri çek",
+          "description": "Dosyayı commit hazırlığından çıkarır, içeriğine dokunmaz.",
+          "command": "git restore --staged {{dosya}}"
+        },
+        {
+          "title": "Rafa kaldırılanı geri getir",
+          "description": "Son rafa kaldırılan değişiklikleri geri getirir ve raftan siler.",
+          "command": "git stash pop"
+        },
+        {
+          "title": "Commit'i tersine çevir",
+          "description": "Commit'in değişikliklerini geri alan yeni bir commit oluşturur; gönderilmiş commit için güvenlidir.",
+          "command": "git revert {{commit}}"
+        },
+        {
+          "title": "Satırları kim yazdı",
+          "description": "Her satırı en son değiştiren commit'i ve kişiyi gösterir.",
+          "command": "git blame {{dosya}}"
+        }
+      ]
+    },
+    {
+      "title": "awk",
+      "description": "Metin ve tablo verisini satır ve sütun bazında işleyen desen tarama dilidir.",
+      "tags": "awk, Metin, Arama, Loglar",
+      "templates": [
+        {
+          "title": "Sütun seç (awk)",
+          "description": "Her satırın boşlukla ayrılmış ilk sütununu yazar. İkinci sütun $2, son sütun $NF'dir.",
+          "command": "awk '{print $1}' {{dosya}}"
+        },
+        {
+          "title": "CSV'den sütun seç (awk)",
+          "description": "Virgülle ayrılmış dosyanın ikinci sütununu yazar.\n\n-F: ayraç\n\nTırnak içinde virgül bulunan CSV'lerde yanlış böler.",
+          "command": "awk -F',' '{print $2}' {{dosya}}"
+        },
+        {
+          "title": "Sütunu topla (awk)",
+          "description": "İlk sütundaki sayıların toplamını yazar.",
+          "command": "awk '{t += $1} END {print t}' {{dosya}}"
+        },
+        {
+          "title": "Ortalama al (awk)",
+          "description": "İlk sütundaki sayıların ortalamasını yazar.",
+          "command": "awk '{t += $1} END {if (NR) print t / NR}' {{dosya}}"
+        },
+        {
+          "title": "Koşula göre süz (awk)",
+          "description": "Üçüncü sütunu 100'den büyük satırları yazar. Sütunu ve sınırı değiştirerek kullan.",
+          "command": "awk '$3 > 100' {{dosya}}"
+        },
+        {
+          "title": "Desene göre sütun yaz (awk)",
+          "description": "Desene uyan satırların ilk ve son sütununu yazar.",
+          "command": "awk '/{{desen}}/ {print $1, $NF}' {{dosya}}"
+        },
+        {
+          "title": "Sırayı bozmadan yinelenenleri at (awk)",
+          "description": "Her satırın ilk geçtiği yeri bırakır; sort gerektirmez, sıra korunur.",
+          "command": "awk '!seen[$0]++' {{dosya}}"
+        },
+        {
+          "title": "Değere göre say (awk)",
+          "description": "İlk sütundaki her değerin kaç kez geçtiğini sayar ve çoktan aza sıralar. Erişim loglarında IP saymak için uygundur.",
+          "command": "awk '{n[$1]++} END {for (k in n) print n[k], k}' {{dosya}} | sort -rn",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "awk '{n[$1]++} END {for (k in n) print n[k], k}' {{dosya}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rn"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

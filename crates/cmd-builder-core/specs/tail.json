@@ -1,0 +1,223 @@
+{
+  "id": "tail",
+  "program": "tail",
+  "name": "tail",
+  "help": {
+    "tr": "Dosyanın sonundaki satırları yazar; isterse dosyayı canlı izler.",
+    "en": "Prints the last lines of a file; can also follow it live."
+  },
+  "tags": [
+    "tail",
+    "son",
+    "satır",
+    "log",
+    "izle",
+    "dosya",
+    "metin",
+    "last lines",
+    "follow",
+    "logs"
+  ],
+  "category": "Dosya",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "izle",
+      "label": {
+        "tr": "İzleme",
+        "en": "Follow"
+      },
+      "select": "one"
+    },
+    {
+      "id": "miktar",
+      "label": {
+        "tr": "Miktar",
+        "en": "Amount"
+      },
+      "select": "one"
+    },
+    {
+      "id": "baslik",
+      "label": {
+        "tr": "Başlık",
+        "en": "Header"
+      },
+      "select": "one"
+    },
+    {
+      "id": "dosya",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "follow",
+      "group": "izle",
+      "short": "-f",
+      "place": "cluster",
+      "label": {
+        "tr": "Canlı izle",
+        "en": "Follow"
+      },
+      "help": {
+        "tr": "Dosyaya eklenen satırları anında gösterir.",
+        "en": "Shows lines appended to the file as they come."
+      },
+      "note": {
+        "tr": "Çıkmak için Ctrl+C.",
+        "en": "Press Ctrl+C to stop."
+      }
+    },
+    {
+      "id": "follow_name",
+      "group": "izle",
+      "short": "-F",
+      "place": "cluster",
+      "label": {
+        "tr": "Döndürmeye dayanıklı izle",
+        "en": "Follow by name"
+      },
+      "help": {
+        "tr": "Dosya adıyla izler; dosya döndürülüp yeniden oluşunca izlemeye devam eder.",
+        "en": "Follows by name and keeps going when the file is rotated and recreated."
+      }
+    },
+    {
+      "id": "quiet",
+      "group": "baslik",
+      "short": "-q",
+      "place": "cluster",
+      "label": {
+        "tr": "Başlıkları gizle",
+        "en": "Hide headers"
+      },
+      "help": {
+        "tr": "Birden çok dosyada dosya adı başlıklarını gizler.",
+        "en": "Hides file name headers when several files are given."
+      }
+    },
+    {
+      "id": "verbose",
+      "group": "baslik",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Başlıkları göster",
+        "en": "Show headers"
+      },
+      "help": {
+        "tr": "Tek dosyada bile dosya adı başlığını yazar.",
+        "en": "Prints the file name header even for a single file."
+      }
+    },
+    {
+      "id": "lines",
+      "group": "miktar",
+      "short": "-n",
+      "arg": "{{sayı}}",
+      "place": "tail",
+      "label": {
+        "tr": "Satır sayısı",
+        "en": "Line count"
+      },
+      "help": {
+        "tr": "Sonundan kaç satır yazılacağını belirler.",
+        "en": "Sets how many lines to print from the end."
+      }
+    },
+    {
+      "id": "bytes",
+      "group": "miktar",
+      "short": "-c",
+      "arg": "{{bayt}}",
+      "place": "tail",
+      "label": {
+        "tr": "Bayt sayısı",
+        "en": "Byte count"
+      },
+      "help": {
+        "tr": "Sonundan kaç bayt yazılacağını belirler.",
+        "en": "Sets how many bytes to print from the end."
+      }
+    },
+    {
+      "id": "file",
+      "group": "dosya",
+      "place": "tail",
+      "arg": "{{dosya}}",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      },
+      "help": {
+        "tr": "Okunacak dosya.",
+        "en": "File to read."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "follow"
+      ],
+      "unless": [
+        "follow_name"
+      ],
+      "text": {
+        "tr": "Dosya döndürülürse (logrotate) -f izlemeyi durdurur; -F kullan.",
+        "en": "If the file is rotated (logrotate), -f stops following; use -F."
+      }
+    },
+    {
+      "unless": [
+        "file"
+      ],
+      "text": {
+        "tr": "Dosya verilmezse standart girdiden okur.",
+        "en": "Without a file it reads standard input."
+      }
+    }
+  ],
+  "defaults": [
+    "lines",
+    "file"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Dosyanın sonunu göster",
+        "en": "Show the end of a file"
+      },
+      "help": {
+        "tr": "Dosyanın son 20 satırını yazar.",
+        "en": "Prints the last 20 lines of the file."
+      },
+      "select": [
+        "lines",
+        "file"
+      ],
+      "values": {
+        "sayı": "20"
+      }
+    },
+    {
+      "name": {
+        "tr": "Log dosyasını canlı izle",
+        "en": "Follow a log file"
+      },
+      "help": {
+        "tr": "Dosyaya eklenen satırları anında gösterir. Çıkmak için Ctrl+C.\n\nDosya döndürülürse (logrotate) izlemeyi sürdürmesi için -F kullan.",
+        "en": "Shows new lines added to the file as they come."
+      },
+      "select": [
+        "follow",
+        "file"
+      ]
+    }
+  ]
+}

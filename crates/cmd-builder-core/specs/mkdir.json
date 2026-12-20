@@ -1,0 +1,153 @@
+{
+  "id": "mkdir",
+  "program": "mkdir",
+  "name": "mkdir",
+  "help": {
+    "tr": "Yeni klasörler oluşturur.",
+    "en": "Creates new folders."
+  },
+  "tags": [
+    "mkdir",
+    "klasör",
+    "oluştur",
+    "dizin",
+    "üst klasör",
+    "folder",
+    "directory",
+    "create",
+    "parents"
+  ],
+  "category": "Temel",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "secim",
+      "label": {
+        "tr": "Seçenekler",
+        "en": "Options"
+      }
+    },
+    {
+      "id": "yollar",
+      "label": {
+        "tr": "Klasör",
+        "en": "Folder"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "parents",
+      "group": "secim",
+      "short": "-p",
+      "place": "cluster",
+      "label": {
+        "tr": "Üst klasörler",
+        "en": "Parents"
+      },
+      "help": {
+        "tr": "Eksik üst klasörleri de oluşturur; klasör varsa hata vermez.",
+        "en": "Creates missing parent folders too; no error if the folder exists."
+      }
+    },
+    {
+      "id": "verbose",
+      "group": "secim",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntı",
+        "en": "Verbose"
+      },
+      "help": {
+        "tr": "Oluşturulan her klasörü yazar.",
+        "en": "Prints every created folder."
+      }
+    },
+    {
+      "id": "selinux",
+      "group": "secim",
+      "short": "-Z",
+      "place": "cluster",
+      "label": {
+        "tr": "SELinux bağlamı",
+        "en": "SELinux context"
+      },
+      "help": {
+        "tr": "Yeni klasöre varsayılan SELinux güvenlik bağlamını verir.",
+        "en": "Gives the new folder the default SELinux security context."
+      }
+    },
+    {
+      "id": "mode",
+      "group": "secim",
+      "short": "-m",
+      "arg": "{{izin}}",
+      "place": "tail",
+      "label": {
+        "tr": "İzin",
+        "en": "Mode"
+      },
+      "help": {
+        "tr": "Klasörün izinlerini belirler, ör. 755.",
+        "en": "Sets the folder permissions, e.g. 755."
+      }
+    },
+    {
+      "id": "target",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{klasör}}",
+      "label": {
+        "tr": "Klasör yolu",
+        "en": "Folder path"
+      },
+      "help": {
+        "tr": "Oluşturulacak klasör yolu, ör. üst/alt.",
+        "en": "Folder path to create, e.g. parent/child."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "unless": [
+        "parents"
+      ],
+      "text": {
+        "tr": "-p yoksa üst klasör eksikse hata verir.",
+        "en": "Without -p, a missing parent folder causes an error."
+      }
+    },
+    {
+      "when": [
+        "sudo"
+      ],
+      "text": {
+        "tr": "sudo ile oluşturulan klasörün sahibi root olur.",
+        "en": "Folders created with sudo are owned by root."
+      }
+    }
+  ],
+  "defaults": [
+    "parents",
+    "target"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "İç içe klasör oluştur",
+        "en": "Create nested folders"
+      },
+      "help": {
+        "tr": "Klasörü, eksik üst klasörleriyle birlikte oluşturur; zaten varsa hata vermez.\n\nklasör: örneğin üst/alt",
+        "en": "Creates the folder with its missing parent folders; no error if it already exists."
+      },
+      "select": [
+        "parents",
+        "target"
+      ]
+    }
+  ]
+}

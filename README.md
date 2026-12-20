@@ -15,6 +15,12 @@ searchable, one click away from running.
 
 - **Remembers commands.** Save a command with a title, description and tags, then find it
   with fuzzy search. The ones you use most rise to the top.
+- **Builds the command for you.** Tick options in the command builder and watch the command
+  take shape; no flags to memorise. [More below.](#command-builder-no-flags-to-memorise)
+- **Reads man pages.** Turns a command's man page or `--help` output into a builder with its
+  options ready to pick.
+- **Comes with commands.** 235 described commands on 76 cards for `git`, `docker`,
+  `journalctl`, `rsync`, `pacman` and more, in English and Turkish.
 - **Fills in the blanks.** Write the changing parts as `{{name}}`, for example
   `scp {{source}} {{target}}`. CmdNemo pastes the command without running it and jumps
   between the fields.
@@ -27,10 +33,34 @@ searchable, one click away from running.
 - **Changes folders with the mouse.** Choose a folder in your desktop's own dialog and the
   terminal goes there; no long `cd` paths to type.
 - **Names things.** Double-click a session or terminal to rename it.
+- **Wears your theme.** Light and dark themes from the Tokyo Night, Catppuccin, Gruvbox and
+  Ayu families; the terminal can have a different theme from the interface.
 - **Speaks your language.** English and Turkish, switchable in Settings without a restart.
+- **Backs up and restores.** Save everything, or only the commands to share, to one file and
+  load it on any computer.
 - **Stays local.** Everything is in one database file on your computer.
 
 ## A closer look
+
+### Command builder: no flags to memorise
+
+Click a command card in the list and three tabs open:
+
+- **Templates:** the card's ready-made commands and the ones you saved, with descriptions.
+- **Builder:** put the command together by clicking options. Each one says what it does,
+  options that don't go together are turned off with the reason, and risky choices show a
+  warning. Run the result, copy it to the terminal or save it as a new template.
+- **Recent:** the last 10 commands you ran or copied from that card.
+
+There is more:
+
+- **Chains:** connect commands node by node with `|`, `&&`, `||` and `;`. Read input from a
+  file; write, append or discard output and errors. `sudo tee` is suggested when needed.
+- **Add from man page:** type a command name and take the options you want. No man page?
+  Paste the `--help` output. Existing definitions can be updated the same way, and what you
+  edited by hand stays.
+- **Your own definitions:** change options, groups, rules, warnings and templates in a visual
+  editor or as JSON. A built-in definition goes back to its original with one click.
 
 ### Sessions: one for each project
 
@@ -71,6 +101,14 @@ searchable, one click away from running.
 - Double-click a session or a tab, or choose *Rename…* from the right-click menu.
 - A terminal you haven't named is labelled for you: with the running program or command,
   otherwise with its folder. Clear the name to go back to that.
+
+### Themes: easy on your eyes
+
+- Pick one in Settings and it applies at once: Tokyo Night, Storm and Moon; Catppuccin Latte,
+  Frappe, Macchiato and Mocha; Gruvbox Light and Dark; Ayu Light and Dark.
+- Give the terminal its own theme; the list previews the terminal colours.
+- Interface and console fonts are chosen separately. Secondary text and borders are kept
+  readable in every theme.
 
 ## More screenshots
 
@@ -116,15 +154,37 @@ cd CmdNemo
 cargo run --release   # or just try it
 ```
 
+## Quick start
+
+You don't have to start from an empty list: use the commands in the ready-made backup. It holds
+235 described commands on 76 cards.
+
+1. Download [commands-en.json](backups/commands-en.json)
+   ([Turkish](backups/commands-tr.json)); both are also in the `backups` folder of the package.
+2. Open Settings (Ctrl+,) and choose *Restore…* next to *Commands and data*, then pick the file.
+3. Choose *Add commands*. Only the ones you don't have are added.
+
+A new installation already comes with these commands, in your system's language. The backup is
+for getting them back after you deleted or changed them, or for having them in the other language.
+
 ## Using it
 
-**Commands.** Hover over a command to see its card; click to pin the card. The paste icon
-writes the command into the active terminal, the play icon also runs it. In history, the
-bookmark icon saves a command to your library. Commands that start with a space are not
-recorded.
+**Commands.** Each saved command is a card that can hold several templates. Open a card in the
+builder to pick a template, put the command together from its options, or repeat one of the
+last 10 commands you ran or copied from it. The play icon runs the card's last command again;
+the arrow next to it lets you choose another one. Commands with `{{name}}` fields are pasted,
+not run, so you can fill them in first. In history, the bookmark icon saves a command to your
+library. Commands that start with a space are not recorded. The copy button pastes the command
+straight into the terminal without running it and leaves your clipboard alone.
 
-The starter commands that come with the app are currently in Turkish only. Changing the
-language never modifies your saved commands.
+A new command can be plain text, parametric (options with rules, such as `tar`) or a chain of
+commands joined with `|`, `&&`, `||` or `;`. Parametric definitions have a visual editor
+behind the `>_` icon to the left of Settings; their JSON source can be viewed and edited too.
+Type a fixed value under an option that takes one, or leave it empty to keep the `{{name}}`
+field and fill it in at the terminal.
+*Add from man page* reads the options from a command's man page or from pasted `--help`
+output, and can update an existing definition the same way. 27 parametric
+definitions come with the app, among them `tar`, `grep`, `find` and `rsync`.
 
 ### Shortcuts
 
@@ -151,10 +211,31 @@ In programs that use the mouse, such as vim, open the context menu with Shift+ri
 Everything is stored in `~/.local/share/CmdNemo/commands.db`. Set `CMDNEMO_DB` to use
 another file. History can contain sensitive text, so the folder is readable only by you.
 
+### Backing up and restoring
+
+In Settings, next to *Commands and data*:
+
+- **Back up → Everything:** commands, sessions, history and settings. It can contain sensitive
+  text; keep it to yourself.
+- **Back up → Commands only:** cards, templates, your definitions and categories. Sessions,
+  history and recent commands are left out, so you can share it. Check first that your own
+  commands hold no server name or password.
+- **Restore…** offers two ways. *Add commands* adds only what you don't have and changes nothing
+  else. *Replace with backup* puts the backup in place of your data: a commands-only backup keeps
+  your sessions and history, a full one replaces everything and restarts the application.
+
+Before replacing, your current data is saved next to the database as
+`cmdnemo-before-restore-<date>.json`; restore that file to undo it. Backups are plain JSON.
+
+When you update from an older version, the database is first copied to
+`commands.db.v<version>.bak`, then the starter commands are added once; the ones you delete
+don't come back.
+
 ## Development
 
 ```sh
 cargo test
+UPDATE_BACKUPS=1 cargo test starter_backups   # refresh backups/ after changing the starter commands
 CMDNEMO_DB=/tmp/cmdnemo.db cargo run   # try changes without touching your own data
 ```
 

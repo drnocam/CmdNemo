@@ -1,5 +1,5 @@
-//! Ayarlar penceresi: dil, arayüz ve terminal teması, yazı tipleri, yazı boyutu. Seçimler hemen
-//! uygulanır ve saklanır.
+//! Ayarlar penceresi: dil, arayüz ve terminal teması, yazı tipleri, yazı boyutu, yedek.
+//! Seçimler hemen uygulanır ve saklanır.
 
 use gpui_kit::{
     component::{
@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    backup_view,
     i18n::{self, tr},
     library::Library,
     terminal::Palette,
@@ -164,6 +165,39 @@ impl SettingsView {
             })
     }
 
+    fn render_backup(&self) -> impl IntoElement {
+        let (save, load) = (self.library.clone(), self.library.clone());
+        h_flex()
+            .gap_2()
+            .child(
+                Button::new("backup-save")
+                    .outline()
+                    .small()
+                    .label(tr!("backup.save"))
+                    .dropdown_caret(true)
+                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                        [
+                            (tr!("backup.save_all"), true),
+                            (tr!("backup.save_commands"), false),
+                        ]
+                        .into_iter()
+                        .fold(menu, |menu, (label, everything)| {
+                            let library = save.clone();
+                            menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                                backup_view::save(library.clone(), everything, window, cx)
+                            }))
+                        })
+                    }),
+            )
+            .child(
+                Button::new("backup-load")
+                    .outline()
+                    .small()
+                    .label(tr!("backup.load"))
+                    .on_click(move |_, window, cx| backup_view::load(load.clone(), window, cx)),
+            )
+    }
+
     fn render_interface(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let current = cx.theme().theme_name().clone();
         let library = self.library.clone();
@@ -307,6 +341,7 @@ impl Render for SettingsView {
                         })),
                 ),
             )
+            .child(row(tr!("backup.label")).child(self.render_backup()))
             .child(
                 v_flex()
                     .gap_2()

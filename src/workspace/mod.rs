@@ -11,6 +11,7 @@ use std::{
 };
 
 use gpui_kit::{
+    assets::IconName as Lucide,
     component::{
         ActiveTheme as _, IconName, Sizable as _, TitleBar, WindowExt as _,
         button::{Button, ButtonVariant, ButtonVariants as _},
@@ -33,7 +34,7 @@ use crate::{
     panel::{CommandPanel, PanelEvent},
     settings,
     shell::Integration,
-    template,
+    spec_editor, template,
     terminal::{TerminalEvent, TerminalView},
     theme, update,
 };
@@ -1006,7 +1007,6 @@ impl Workspace {
         self.library
             .update(cx, |library, _| library.set_setting("show_right", value));
         if !value {
-            self.panel.update(cx, |panel, cx| panel.close_card(cx));
             self.focus_active(window, cx);
         }
         cx.notify();
@@ -1070,6 +1070,17 @@ impl Workspace {
                         .tooltip(tr!("update.button_hint"))
                         .on_click(|_, window, cx| about::open(window, cx))
                 }))
+                .child(
+                    Button::new("specs")
+                        .icon(Lucide::Terminal)
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("spec.open_hint"))
+                        .on_click({
+                            let library = library.clone();
+                            move |_, window, cx| spec_editor::open(library.clone(), window, cx)
+                        }),
+                )
                 .child(
                     Button::new("settings")
                         .icon(IconName::Settings)

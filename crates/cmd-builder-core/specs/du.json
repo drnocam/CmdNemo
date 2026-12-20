@@ -1,0 +1,212 @@
+{
+  "id": "du",
+  "program": "du",
+  "name": "du",
+  "help": {
+    "tr": "Klasörlerin ve dosyaların kapladığı disk alanını gösterir.",
+    "en": "Shows the disk space used by folders and files."
+  },
+  "tags": [
+    "du",
+    "disk",
+    "boyut",
+    "klasör",
+    "alan",
+    "kullanım",
+    "disk usage",
+    "size",
+    "folder",
+    "space"
+  ],
+  "category": "Disk",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "gorunum",
+      "label": {
+        "tr": "Görünüm",
+        "en": "View"
+      }
+    },
+    {
+      "id": "kapsam",
+      "label": {
+        "tr": "Kapsam",
+        "en": "Scope"
+      }
+    },
+    {
+      "id": "yol",
+      "label": {
+        "tr": "Yol",
+        "en": "Path"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "summary",
+      "group": "gorunum",
+      "short": "-s",
+      "place": "cluster",
+      "label": {
+        "tr": "Yalnız toplam",
+        "en": "Summary only"
+      },
+      "help": {
+        "tr": "Her klasör için yalnız toplam boyutu yazar.",
+        "en": "Prints only the total size for each argument."
+      }
+    },
+    {
+      "id": "human",
+      "group": "gorunum",
+      "short": "-h",
+      "place": "cluster",
+      "label": {
+        "tr": "İnsan okunur",
+        "en": "Human readable"
+      },
+      "help": {
+        "tr": "Boyutları K, M, G gibi okunur birimlerle gösterir.",
+        "en": "Shows sizes with readable units such as K, M and G."
+      }
+    },
+    {
+      "id": "total",
+      "group": "gorunum",
+      "short": "-c",
+      "place": "cluster",
+      "label": {
+        "tr": "Genel toplam",
+        "en": "Grand total"
+      },
+      "help": {
+        "tr": "Sonuna tüm girdilerin genel toplamını ekler.",
+        "en": "Adds a grand total line at the end."
+      }
+    },
+    {
+      "id": "apparent",
+      "group": "gorunum",
+      "long": "--apparent-size",
+      "place": "middle",
+      "label": {
+        "tr": "Görünen boyut",
+        "en": "Apparent size"
+      },
+      "help": {
+        "tr": "Disk bloklarını değil dosyaların gerçek boyutunu gösterir.",
+        "en": "Shows the apparent file sizes instead of disk blocks."
+      }
+    },
+    {
+      "id": "all",
+      "group": "kapsam",
+      "short": "-a",
+      "place": "cluster",
+      "label": {
+        "tr": "Dosyalar da",
+        "en": "Files too"
+      },
+      "help": {
+        "tr": "Klasörlerin yanında dosyaların boyutlarını da yazar.",
+        "en": "Also prints sizes of files, not only folders."
+      }
+    },
+    {
+      "id": "one_fs",
+      "group": "kapsam",
+      "short": "-x",
+      "place": "cluster",
+      "label": {
+        "tr": "Tek dosya sistemi",
+        "en": "Single filesystem"
+      },
+      "help": {
+        "tr": "Başka dosya sistemine geçilen bağlantıları saymaz.",
+        "en": "Does not cross into other filesystems."
+      }
+    },
+    {
+      "id": "depth",
+      "group": "kapsam",
+      "short": "-d",
+      "arg": "{{derinlik}}",
+      "place": "tail",
+      "label": {
+        "tr": "Derinlik",
+        "en": "Depth"
+      },
+      "help": {
+        "tr": "Kaç düzey alt klasörün ayrı yazılacağını belirler.",
+        "en": "Sets how many levels of subfolders are printed separately."
+      }
+    },
+    {
+      "id": "path",
+      "group": "yol",
+      "place": "tail",
+      "arg": "{{yol}}",
+      "label": {
+        "tr": "Yol",
+        "en": "Path"
+      },
+      "help": {
+        "tr": "Ölçülecek klasör ya da dosya.",
+        "en": "Folder or file to measure."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "summary"
+      ],
+      "disable": [
+        "all",
+        "depth"
+      ],
+      "reason": {
+        "tr": "-s yalnız toplamı yazar; -a ve -d ile birlikte olmaz.",
+        "en": "-s prints only totals; it does not work with -a or -d."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "when": [
+        "path"
+      ],
+      "text": {
+        "tr": "Yolda * kullanılırsa kabuk dosyaları açar; gizli (nokta ile başlayan) dosyalar dahil edilmez.",
+        "en": "With * the shell expands the names; hidden (dot) files are not included."
+      }
+    }
+  ],
+  "defaults": [
+    "summary",
+    "human",
+    "path"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Klasör boyutları",
+        "en": "Folder sizes"
+      },
+      "help": {
+        "tr": "Bulunduğun dizindeki her öğenin kapladığı alanı gösterir. Gizli dosyalar dahil değildir.",
+        "en": "Shows the size of every item in the current folder. Hidden files are not included."
+      },
+      "select": [
+        "summary",
+        "human",
+        "path"
+      ],
+      "values": {
+        "yol": "*"
+      }
+    }
+  ]
+}

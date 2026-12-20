@@ -15,6 +15,12 @@ aranabilir ve tek tıkla çalışmaya hazır.
 
 - **Komutları hatırlar.** Komutu başlık, açıklama ve etiketle kaydet, bulanık aramayla bul.
   En çok kullandıkların üstte durur.
+- **Komutu senin için kurar.** Komut oluşturucuda seçenekleri işaretle, komut karşında
+  oluşsun; bayrakları ezberleme. [Ayrıntısı aşağıda.](#komut-oluşturucu-bayrak-ezberleme)
+- **Man sayfasını okur.** Bir komutun man sayfasından ya da `--help` çıktısından, seçenekleri
+  hazır bir oluşturucu çıkarır.
+- **Hazır komutlarla gelir.** `git`, `docker`, `journalctl`, `rsync`, `pacman` ve başkaları
+  için 76 kartta 235 açıklamalı komut, Türkçe ve İngilizce.
 - **Boşlukları doldurtur.** Değişen yerleri `{{ad}}` diye yaz: `scp {{kaynak}} {{hedef}}`.
   CmdNemo komutu çalıştırmadan yapıştırır ve seni alanlar arasında gezdirir.
 - **Geçmişi toplar.** Bütün zsh ve bash terminallerinde çalışan komutlar tek listede
@@ -26,10 +32,34 @@ aranabilir ve tek tıkla çalışmaya hazır.
 - **Klasörü fareyle değiştirir.** Masaüstünün kendi penceresinden klasörü seç, terminal
   oraya gitsin; uzun `cd` yolları yazma.
 - **Ad verdirir.** Oturumu ya da terminali çift tıklayıp adlandır.
+- **Temasını seçtirir.** Tokyo Night, Catppuccin, Gruvbox ve Ayu ailelerinden açık ve koyu
+  temalar; terminalin teması arayüzünkinden ayrı olabilir.
 - **Dilini konuşur.** Türkçe ve İngilizce; Ayarlar'dan, yeniden başlatmadan değişir.
+- **Yedekler ve geri yükler.** Her şeyi ya da paylaşmak için yalnız komutları tek dosyaya kaydet,
+  istediğin bilgisayarda geri yükle.
 - **Yerel kalır.** Her şey bilgisayarındaki tek bir veritabanı dosyasındadır.
 
 ## Yakından bakış
+
+### Komut oluşturucu: bayrak ezberleme
+
+Listeden bir komut kartına tıkla; üç sekme açılır:
+
+- **Hazır kalıplar:** kartın hazır ve senin kaydettiğin komutları, açıklamalarıyla.
+- **Oluşturucu:** seçenekleri tıklayarak kur. Her seçeneğin ne yaptığı yazar, birlikte
+  olmayacak seçenekler nedeniyle birlikte kapanır, tehlikeli seçimlerde uyarı çıkar.
+  Sonucu çalıştır, terminale kopyala ya da yeni kalıp olarak kaydet.
+- **Son komutlar:** o karttan çalıştırdığın ya da kopyaladığın son 10 komut.
+
+Ayrıca:
+
+- **Zincir:** komutları düğüm düğüm `|`, `&&`, `||` ve `;` ile bağla. Girdiyi dosyadan al,
+  çıktıyı ve hataları dosyaya yaz, ekle ya da yok say; gerekiyorsa `sudo tee` önerilir.
+- **Man sayfasından ekle:** komutun adını yaz, bulunan seçeneklerden istediklerini al.
+  Man sayfası yoksa `--help` çıktısını yapıştır. Var olan tanımı da aynı yolla güncelle;
+  elle düzenlediklerin yerinde kalır.
+- **Kendi tanımın:** seçenek, grup, kural, uyarı ve kalıpları görsel düzenleyicide ya da JSON
+  olarak değiştir. Yerleşik bir tanımı bozarsan tek tıkla ilk hâline döner.
 
 ### Oturumlar: her projeye bir tane
 
@@ -70,6 +100,14 @@ aranabilir ve tek tıkla çalışmaya hazır.
 - Oturuma ya da sekmeye çift tıkla, ya da sağ tık menüsünden *Yeniden adlandır…* seç.
 - Ad vermediğin terminal kendiliğinden adlanır: çalışan program ya da komut, yoksa klasör.
   Adı silersen yine buna döner.
+
+### Temalar: gözüne göre
+
+- Ayarlar'dan seç, hemen uygulanır: Tokyo Night, Storm ve Moon; Catppuccin Latte, Frappe,
+  Macchiato ve Mocha; Gruvbox Light ve Dark; Ayu Light ve Dark.
+- Terminale arayüzden ayrı bir tema ver; terminal renklerinin önizlemesi listede görünür.
+- Arayüz ve konsol yazı tipi ayrı ayrı seçilir. İkincil metinlerin ve kenarlıkların
+  karşıtlığı her temada okunur düzeye çekilir.
 
 ## Diğer ekran görüntüleri
 
@@ -116,13 +154,37 @@ cd CmdNemo
 cargo run --release   # ya da yalnızca dene
 ```
 
+## Hızlı başlangıç
+
+Boş listeyle başlamak zorunda değilsin: hazır yedekteki komutları kullanabilirsin. İçinde 76
+kartta 235 açıklamalı komut var.
+
+1. [commands-tr.json](backups/commands-tr.json) dosyasını indir
+   ([İngilizcesi](backups/commands-en.json)); ikisi de paketin `backups` klasöründe bulunur.
+2. Ayarlar'ı aç (Ctrl+,), *Komutlar ve veriler* satırında *Geri yükle…* düğmesine basıp dosyayı seç.
+3. *Komutları ekle* de. Yalnız sende olmayanlar eklenir.
+
+Yeni kurulum bu komutlarla, sistemin dilinde zaten gelir. Yedek, onları sildiysen ya da
+değiştirdiysen geri almak, ya da öbür dilde kullanmak içindir.
+
 ## Kullanım
 
-**Komutlar.** Komutun üzerine gelince kartı açılır, tıklayınca kart sabitlenir. Yapıştır
-simgesi komutu etkin terminale yazar, oynat simgesi ayrıca çalıştırır. Geçmişteki yer imi
-simgesi komutu kayıtlılara ekler. Boşlukla başlayan komutlar geçmişe yazılmaz.
+**Komutlar.** Her kayıtlı komut, birden çok kalıp tutabilen bir karttır. Kartı oluşturucuda açıp
+hazır bir kalıp seçebilir, komutu seçeneklerinden kurabilir ya da o karttan çalıştırdığın veya
+kopyaladığın son 10 komuttan birini yineleyebilirsin. Oynat simgesi kartın son komutunu yeniden
+çalıştırır; yanındaki okla başka birini seçersin. `{{ad}}` alanı olan komutlar çalıştırılmaz,
+önce doldurman için terminale yapıştırılır. Geçmişteki yer imi simgesi komutu kayıtlılara ekler.
+Boşlukla başlayan komutlar geçmişe yazılmaz. Kopyala düğmesi komutu çalıştırmadan doğrudan
+terminale yapıştırır; panondaki içerik değişmez.
 
-Dil değiştirmek kayıtlı komutlarını değiştirmez.
+Yeni komut düz metin, parametrik (`tar` gibi kuralları olan seçenekler) ya da `|`, `&&`, `||`
+ve `;` ile bağlanan bir zincir olabilir. Parametrik tanımlar Ayarlar'ın solundaki `>_`
+simgesinden görsel olarak düzenlenir; istersen JSON kaynağını da görüp değiştirebilirsin.
+Değer alan bir seçeneğin altına kesin değerini yaz; boş bırakırsan `{{ad}}` alanı kalır ve
+terminalde doldurulur.
+*Man sayfasından ekle*, seçenekleri komutun man sayfasından ya da yapıştırdığın `--help`
+çıktısından çıkarır; var olan tanımı da aynı yolla güncelleyebilirsin. `tar`, `grep`, `find`
+ve `rsync` gibi 27 parametrik tanım uygulamayla gelir.
 
 ### Kısayollar
 
@@ -149,10 +211,32 @@ vim gibi fareyi kullanan programlarda sağ tık menüsü Shift+sağ tık ile aç
 Her şey `~/.local/share/CmdNemo/commands.db` dosyasındadır; başka dosya için `CMDNEMO_DB`
 değişkenini kullan. Geçmişte hassas metin olabileceğinden klasörü yalnız sen okuyabilirsin.
 
+### Yedekleme ve geri yükleme
+
+Ayarlar'daki *Komutlar ve veriler* satırından:
+
+- **Yedekle → Her şey:** komutlar, oturumlar, geçmiş ve ayarlar. Hassas metin içerebilir,
+  paylaşma.
+- **Yedekle → Yalnız komutlar:** kartlar, kalıplar, kendi tanımların ve kategorilerin. Oturumlar,
+  geçmiş ve son komutlar yazılmaz, bu yüzden paylaşabilirsin. Önce kendi eklediğin komutlarda
+  sunucu adı ya da parola olmadığına bak.
+- **Geri yükle…** iki yol sunar. *Komutları ekle* yalnız sende olmayanları ekler, başka bir şeye
+  dokunmaz. *Yedektekiyle değiştir* verilerinin yerine yedektekileri koyar: yalnız komutları
+  içeren yedekte oturumların ve geçmişin kalır, tam yedekte her şey değişir ve program yeniden
+  başlar.
+
+Değiştirmeden önce şu anki verilerin, veritabanının yanına
+`cmdnemo-before-restore-<tarih>.json` adıyla kaydedilir; vazgeçersen onu geri yükle. Yedekler düz
+JSON dosyasıdır.
+
+Eski sürümden geçerken veritabanı önce `commands.db.v<sürüm>.bak` olarak kopyalanır, sonra hazır
+komutlar bir kez eklenir; sildiklerin geri gelmez.
+
 ## Geliştirme
 
 ```sh
 cargo test
+UPDATE_BACKUPS=1 cargo test starter_backups   # hazır komutlar değişince backups/ klasörünü yenile
 CMDNEMO_DB=/tmp/cmdnemo.db cargo run   # kendi verine dokunmadan dene
 ```
 

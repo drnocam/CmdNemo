@@ -1,0 +1,198 @@
+{
+  "id": "ls",
+  "program": "ls",
+  "name": "ls",
+  "help": {
+    "tr": "Bir klasörün içindeki dosya ve klasörleri listeler.",
+    "en": "Lists the files and folders inside a folder."
+  },
+  "tags": [
+    "ls",
+    "listele",
+    "dizin",
+    "dosya",
+    "klasör",
+    "izinler",
+    "list",
+    "directory",
+    "files",
+    "permissions"
+  ],
+  "category": "Temel",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "gorunum",
+      "label": {
+        "tr": "Görünüm",
+        "en": "View"
+      }
+    },
+    {
+      "id": "icerik",
+      "label": {
+        "tr": "İçerik",
+        "en": "Content"
+      }
+    },
+    {
+      "id": "sira",
+      "label": {
+        "tr": "Sıralama",
+        "en": "Sorting"
+      },
+      "select": "one"
+    }
+  ],
+  "options": [
+    {
+      "id": "long",
+      "group": "gorunum",
+      "short": "-l",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntılı",
+        "en": "Long format"
+      },
+      "help": {
+        "tr": "İzin, sahip, boyut ve tarih bilgisiyle listeler.",
+        "en": "Lists permissions, owner, size and date."
+      }
+    },
+    {
+      "id": "human",
+      "group": "gorunum",
+      "short": "-h",
+      "place": "cluster",
+      "label": {
+        "tr": "İnsan okunur boyut",
+        "en": "Human readable"
+      },
+      "help": {
+        "tr": "Boyutları K, M, G gibi birimlerle gösterir.",
+        "en": "Shows sizes with units such as K, M and G."
+      }
+    },
+    {
+      "id": "one_per_line",
+      "group": "gorunum",
+      "short": "-1",
+      "place": "cluster",
+      "label": {
+        "tr": "Satır başına bir",
+        "en": "One per line"
+      },
+      "help": {
+        "tr": "Her dosyayı ayrı satırda gösterir.",
+        "en": "Shows each file on its own line."
+      }
+    },
+    {
+      "id": "reverse",
+      "group": "gorunum",
+      "short": "-r",
+      "place": "cluster",
+      "label": {
+        "tr": "Ters sırala",
+        "en": "Reverse"
+      },
+      "help": {
+        "tr": "Sıralamayı tersine çevirir.",
+        "en": "Reverses the sort order."
+      }
+    },
+    {
+      "id": "all",
+      "group": "icerik",
+      "short": "-a",
+      "place": "cluster",
+      "label": {
+        "tr": "Gizli dosyalar",
+        "en": "Hidden files"
+      },
+      "help": {
+        "tr": "Nokta ile başlayan dosyaları da gösterir.",
+        "en": "Also shows files whose names start with a dot."
+      }
+    },
+    {
+      "id": "recursive",
+      "group": "icerik",
+      "short": "-R",
+      "place": "cluster",
+      "label": {
+        "tr": "Alt klasörler",
+        "en": "Recursive"
+      },
+      "help": {
+        "tr": "Alt klasörlerin içeriğini de listeler.",
+        "en": "Also lists the contents of subfolders."
+      },
+      "note": {
+        "tr": "Büyük klasörlerde çok çıktı üretir.",
+        "en": "Produces a lot of output in large folders."
+      }
+    },
+    {
+      "id": "time",
+      "group": "sira",
+      "short": "-t",
+      "place": "cluster",
+      "label": {
+        "tr": "Zamana göre",
+        "en": "By time"
+      },
+      "help": {
+        "tr": "Değiştirilme zamanına göre sıralar, en yeni önce.",
+        "en": "Sorts by modification time, newest first."
+      }
+    },
+    {
+      "id": "size",
+      "group": "sira",
+      "short": "-S",
+      "place": "cluster",
+      "label": {
+        "tr": "Boyuta göre",
+        "en": "By size"
+      },
+      "help": {
+        "tr": "Boyuta göre sıralar, en büyük önce.",
+        "en": "Sorts by size, largest first."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [],
+  "defaults": [
+    "long",
+    "human"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Dizini listele",
+        "en": "List directory"
+      },
+      "help": {
+        "tr": "Bulunduğun dizindeki dosya ve klasörleri listeler.",
+        "en": "Lists the files and folders in the current folder."
+      },
+      "select": []
+    },
+    {
+      "name": {
+        "tr": "Gizli dosyalarla ayrıntılı listele",
+        "en": "Detailed list with hidden files"
+      },
+      "help": {
+        "tr": "Gizli dosyaları da izin, sahip, boyut ve tarihleriyle listeler.\n\n-l: ayrıntılı görünüm\n-a: nokta ile başlayan dosyalar dahil",
+        "en": "Lists hidden files too, with permissions, owner, size and date."
+      },
+      "select": [
+        "long",
+        "all"
+      ]
+    }
+  ]
+}

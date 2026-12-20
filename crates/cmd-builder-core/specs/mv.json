@@ -1,0 +1,191 @@
+{
+  "id": "mv",
+  "program": "mv",
+  "name": "mv",
+  "help": {
+    "tr": "Dosya ya da klasörü taşır veya yeniden adlandırır.",
+    "en": "Moves or renames a file or folder."
+  },
+  "tags": [
+    "mv",
+    "taşı",
+    "yeniden adlandır",
+    "dosya",
+    "klasör",
+    "move",
+    "rename",
+    "file",
+    "folder"
+  ],
+  "category": "Temel",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "uzerine",
+      "label": {
+        "tr": "Üzerine yazma",
+        "en": "Overwrite"
+      },
+      "select": "one"
+    },
+    {
+      "id": "cikti",
+      "label": {
+        "tr": "Çıktı",
+        "en": "Output"
+      }
+    },
+    {
+      "id": "yollar",
+      "label": {
+        "tr": "Yollar",
+        "en": "Paths"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "interactive",
+      "group": "uzerine",
+      "short": "-i",
+      "place": "cluster",
+      "label": {
+        "tr": "Sor",
+        "en": "Ask first"
+      },
+      "help": {
+        "tr": "Üzerine yazmadan önce sorar.",
+        "en": "Asks before overwriting."
+      }
+    },
+    {
+      "id": "no_clobber",
+      "group": "uzerine",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Üzerine yazma",
+        "en": "Do not overwrite"
+      },
+      "help": {
+        "tr": "Var olan dosyanın üzerine yazmaz.",
+        "en": "Never overwrites an existing file."
+      }
+    },
+    {
+      "id": "update",
+      "group": "uzerine",
+      "short": "-u",
+      "place": "cluster",
+      "label": {
+        "tr": "Yenileri taşı",
+        "en": "Update only"
+      },
+      "help": {
+        "tr": "Yalnız kaynağı hedeften yeni olan dosyaları taşır.",
+        "en": "Moves only files whose source is newer than the destination."
+      }
+    },
+    {
+      "id": "force",
+      "group": "uzerine",
+      "short": "-f",
+      "place": "cluster",
+      "label": {
+        "tr": "Zorla",
+        "en": "Force"
+      },
+      "help": {
+        "tr": "Sormadan üzerine yazar.",
+        "en": "Overwrites without asking."
+      }
+    },
+    {
+      "id": "verbose",
+      "group": "cikti",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntı",
+        "en": "Verbose"
+      },
+      "help": {
+        "tr": "Taşınan her öğeyi yazar.",
+        "en": "Prints every moved item."
+      }
+    },
+    {
+      "id": "source",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{kaynak}}",
+      "label": {
+        "tr": "Kaynak",
+        "en": "Source"
+      },
+      "help": {
+        "tr": "Taşınacak dosya ya da klasör.",
+        "en": "File or folder to move."
+      }
+    },
+    {
+      "id": "target",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{hedef}}",
+      "label": {
+        "tr": "Hedef",
+        "en": "Destination"
+      },
+      "help": {
+        "tr": "Yeni konum ya da aynı klasörde yeni ad.",
+        "en": "New location, or a new name in the same folder."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "force"
+      ],
+      "text": {
+        "tr": "-f sormadan üzerine yazar; hedefteki dosyanın yedeğini al.",
+        "en": "-f overwrites without asking; back up the destination file first."
+      }
+    },
+    {
+      "unless": [
+        "interactive",
+        "no_clobber",
+        "update",
+        "force"
+      ],
+      "text": {
+        "tr": "Hedefte aynı adlı dosya varsa sormadan üzerine yazar; sorması için -i ekle.",
+        "en": "If a file with the same name exists at the destination, it is overwritten without asking; add -i to be asked."
+      }
+    }
+  ],
+  "defaults": [
+    "source",
+    "target"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Taşı ya da yeniden adlandır",
+        "en": "Move or rename"
+      },
+      "help": {
+        "tr": "Dosya veya klasörü taşır; aynı dizinde yeni ad verilirse yeniden adlandırır.\n\nDikkat: hedefte aynı adlı dosya varsa üzerine yazar; sorması için -i ekle.",
+        "en": "Moves a file or folder; in the same folder with a new name it renames it."
+      },
+      "select": [
+        "source",
+        "target"
+      ]
+    }
+  ]
+}

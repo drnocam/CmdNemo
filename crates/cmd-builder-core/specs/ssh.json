@@ -1,0 +1,159 @@
+{
+  "id": "ssh",
+  "program": "ssh",
+  "name": "ssh",
+  "help": {
+    "tr": "Uzak sunucuya güvenli kabuk (shell) bağlantısı açar.",
+    "en": "Opens a secure shell connection to a remote server."
+  },
+  "tags": [
+    "ssh",
+    "bağlan",
+    "sunucu",
+    "uzak",
+    "güvenli kabuk",
+    "anahtar",
+    "connect",
+    "remote",
+    "shell",
+    "key"
+  ],
+  "category": "Ağ",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "baglanti",
+      "label": {
+        "tr": "Bağlantı",
+        "en": "Connection"
+      },
+      "required": true
+    },
+    {
+      "id": "ayar",
+      "label": {
+        "tr": "Ayarlar",
+        "en": "Settings"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "verbose",
+      "group": "ayar",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntı",
+        "en": "Verbose"
+      },
+      "help": {
+        "tr": "Bağlantı adımlarını ayrıntılı yazar; sorun gidermede yararlıdır.",
+        "en": "Prints connection steps in detail; useful for troubleshooting."
+      }
+    },
+    {
+      "id": "compress",
+      "group": "ayar",
+      "short": "-C",
+      "place": "cluster",
+      "label": {
+        "tr": "Sıkıştır",
+        "en": "Compress"
+      },
+      "help": {
+        "tr": "Bağlantı verisini sıkıştırır.",
+        "en": "Compresses the connection data."
+      }
+    },
+    {
+      "id": "port",
+      "group": "ayar",
+      "short": "-p",
+      "arg": "{{port}}",
+      "place": "tail",
+      "label": {
+        "tr": "Port",
+        "en": "Port"
+      },
+      "help": {
+        "tr": "Sunucunun ssh portu. Varsayılan 22.",
+        "en": "The server's ssh port. Default is 22."
+      }
+    },
+    {
+      "id": "identity",
+      "group": "ayar",
+      "short": "-i",
+      "arg": "{{anahtar}}",
+      "place": "tail",
+      "label": {
+        "tr": "Özel anahtar",
+        "en": "Private key"
+      },
+      "help": {
+        "tr": "Parola yerine bu özel anahtar dosyasıyla giriş yapar.",
+        "en": "Logs in with this private key file instead of a password."
+      }
+    },
+    {
+      "id": "jump",
+      "group": "ayar",
+      "short": "-J",
+      "arg": "{{atlama}}",
+      "place": "tail",
+      "label": {
+        "tr": "Atlama sunucusu",
+        "en": "Jump host"
+      },
+      "help": {
+        "tr": "Önce bu sunucu üzerinden bağlanır (ProxyJump).",
+        "en": "Connects through this host first (ProxyJump)."
+      }
+    },
+    {
+      "id": "target",
+      "group": "baglanti",
+      "place": "tail",
+      "arg": "{{kullanıcı}}@{{sunucu}}",
+      "label": {
+        "tr": "Hesap ve sunucu",
+        "en": "Account and server"
+      },
+      "help": {
+        "tr": "Sunucudaki hesap adı ve sunucunun adresi ya da IP'si.",
+        "en": "Account name on the server and its address or IP."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "identity"
+      ],
+      "text": {
+        "tr": "Özel anahtar yalnız sahibi tarafından okunabilmeli (chmod 600); yoksa ssh reddeder.",
+        "en": "The private key must be readable only by its owner (chmod 600) or ssh refuses it."
+      }
+    }
+  ],
+  "defaults": [
+    "target"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Sunucuya ssh ile bağlan",
+        "en": "Connect to server"
+      },
+      "help": {
+        "tr": "Bir sunucuya güvenli kabuk bağlantısı açar.\n\nkullanıcı: sunucudaki hesap adı\nsunucu: sunucunun adresi veya IP'si",
+        "en": "Opens an ssh session to the server."
+      },
+      "select": [
+        "target"
+      ]
+    }
+  ]
+}

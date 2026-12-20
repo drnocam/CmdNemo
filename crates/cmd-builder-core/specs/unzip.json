@@ -1,0 +1,243 @@
+{
+  "id": "unzip",
+  "program": "unzip",
+  "name": "unzip",
+  "help": {
+    "tr": "Zip arşivlerini açar, içeriğini listeler ya da bütünlüğünü sınar.",
+    "en": "Extracts zip archives, lists their contents or tests their integrity."
+  },
+  "tags": [
+    "unzip",
+    "zip",
+    "arşiv",
+    "aç",
+    "sıkıştırma",
+    "listele",
+    "archive",
+    "extract",
+    "compress",
+    "list"
+  ],
+  "category": "Arşiv",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "islem",
+      "label": {
+        "tr": "İşlem",
+        "en": "Action"
+      },
+      "select": "one"
+    },
+    {
+      "id": "uzerine",
+      "label": {
+        "tr": "Üzerine yazma",
+        "en": "Overwrite"
+      },
+      "select": "one"
+    },
+    {
+      "id": "cikti",
+      "label": {
+        "tr": "Çıktı",
+        "en": "Output"
+      }
+    },
+    {
+      "id": "yol",
+      "label": {
+        "tr": "Arşiv ve hedef",
+        "en": "Archive and destination"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "list",
+      "group": "islem",
+      "short": "-l",
+      "place": "cluster",
+      "label": {
+        "tr": "Listele",
+        "en": "List"
+      },
+      "help": {
+        "tr": "Arşivdeki dosyaları açmadan listeler.",
+        "en": "Lists the files in the archive without extracting."
+      }
+    },
+    {
+      "id": "test",
+      "group": "islem",
+      "short": "-t",
+      "place": "cluster",
+      "label": {
+        "tr": "Sına",
+        "en": "Test"
+      },
+      "help": {
+        "tr": "Arşivin bozuk olup olmadığını denetler.",
+        "en": "Checks whether the archive is corrupt."
+      }
+    },
+    {
+      "id": "overwrite",
+      "group": "uzerine",
+      "short": "-o",
+      "place": "cluster",
+      "label": {
+        "tr": "Sormadan yaz",
+        "en": "Overwrite"
+      },
+      "help": {
+        "tr": "Var olan dosyaların üzerine sormadan yazar.",
+        "en": "Overwrites existing files without asking."
+      }
+    },
+    {
+      "id": "never",
+      "group": "uzerine",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Var olanı koru",
+        "en": "Never overwrite"
+      },
+      "help": {
+        "tr": "Var olan dosyaların üzerine yazmaz.",
+        "en": "Never overwrites existing files."
+      }
+    },
+    {
+      "id": "quiet",
+      "group": "cikti",
+      "short": "-q",
+      "place": "cluster",
+      "label": {
+        "tr": "Sessiz",
+        "en": "Quiet"
+      },
+      "help": {
+        "tr": "Ayrıntı çıktısını gizler.",
+        "en": "Hides the detailed output."
+      }
+    },
+    {
+      "id": "archive",
+      "group": "yol",
+      "place": "tail",
+      "arg": "{{arşiv}}",
+      "label": {
+        "tr": "Arşiv",
+        "en": "Archive"
+      },
+      "help": {
+        "tr": "Zip arşiv dosyası.",
+        "en": "The zip archive file."
+      }
+    },
+    {
+      "id": "dir",
+      "group": "yol",
+      "short": "-d",
+      "arg": "{{klasör}}",
+      "place": "tail",
+      "label": {
+        "tr": "Hedef klasör",
+        "en": "Destination folder"
+      },
+      "help": {
+        "tr": "Dosyaların açılacağı klasör.",
+        "en": "Folder to extract the files into."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "list",
+        "test"
+      ],
+      "disable": [
+        "dir",
+        "overwrite",
+        "never"
+      ],
+      "reason": {
+        "tr": "Listeleme ve sınama diske yazmaz; hedef klasör ve üzerine yazma etkisizdir.",
+        "en": "Listing and testing write nothing to disk; destination and overwrite have no effect."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "unless": [
+        "list",
+        "test"
+      ],
+      "text": {
+        "tr": "Güvenmediğin arşivi önce -l ile listele; ../ içeren yol adlarına dikkat et.",
+        "en": "List an untrusted archive with -l first; watch for names containing ../."
+      }
+    },
+    {
+      "when": [
+        "overwrite"
+      ],
+      "text": {
+        "tr": "-o var olan dosyaların üzerine sormadan yazar.",
+        "en": "-o overwrites existing files without asking."
+      }
+    }
+  ],
+  "defaults": [
+    "archive",
+    "dir"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Zip dosyasını aç",
+        "en": "Extract zip file"
+      },
+      "help": {
+        "tr": "Zip arşivini verilen klasöre açar.",
+        "en": "Extracts the zip archive into the given folder."
+      },
+      "select": [
+        "archive",
+        "dir"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Zip içeriğini listele",
+        "en": "List zip contents"
+      },
+      "help": {
+        "tr": "Arşivdeki dosyaları açmadan listeler.",
+        "en": "Lists the files in the archive without extracting."
+      },
+      "select": [
+        "list",
+        "archive"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Zip arşivini sına",
+        "en": "Test zip archive"
+      },
+      "help": {
+        "tr": "Arşivin bozuk olup olmadığını denetler.",
+        "en": "Checks whether the archive is intact."
+      },
+      "select": [
+        "test",
+        "archive"
+      ]
+    }
+  ]
+}

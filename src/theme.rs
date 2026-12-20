@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use gpui_kit::{
-    Anchor, App, Global, Pixels, SharedString,
+    Anchor, App, Global, Hsla, Pixels, Rgba, SharedString,
     component::{ActiveTheme as _, Theme, ThemeRegistry},
     px,
 };
@@ -166,9 +166,52 @@ fn looks_monospaced(name: &str) -> bool {
         })
 }
 
-/// Temaların ikincil metin rengi küçük yazıda okunamayacak kadar soluk.
+/// Hazır temaların ikincil metni, kenarlıkları ve kapalı anahtarları zeminden zor
+/// ayrılıyor; gereken karşıtlığa kadar ana metin rengine yaklaştırılır.
 fn adjust(theme: &mut Theme) {
-    theme.muted_foreground = theme.foreground.opacity(0.62);
+    let (back, fore) = (theme.background, theme.foreground);
+    let dark = theme.mode.is_dark();
+    theme.muted_foreground = lift(fore.opacity(0.72), back, fore, 4.5);
+    theme.border = lift(theme.border, back, fore, 1.5);
+    theme.input = lift(theme.input, back, fore, 2.);
+    theme.switch = lift(theme.switch, back, fore, 3.);
+    theme.switch_thumb = back;
+    if dark {
+        // Açılır pencereler altındaki formla aynı renkteydi.
+        theme.popover = back.blend(fore.opacity(0.1));
+    }
+    theme.popover_foreground = lift(theme.popover_foreground, theme.popover, fore, 4.5);
+    theme.secondary_foreground = lift(theme.secondary_foreground, theme.secondary, fore, 4.5);
+    theme.accent_foreground = lift(theme.accent_foreground, theme.accent, fore, 4.5);
+    // Açık sekme, öbürlerinden metniyle de ayrılsın.
+    theme.tab_foreground = theme.muted_foreground;
+    theme.overlay = gpui_kit::black().opacity(if dark { 0.55 } else { 0.3 });
+}
+
+/// `color`u `back` üzerinde en az `target` karşıtlığa ulaşana dek `fore`a yaklaştırır.
+fn lift(color: Hsla, back: Hsla, fore: Hsla, target: f32) -> Hsla {
+    let color = back.blend(color);
+    (0..=20)
+        .map(|step| color.blend(fore.opacity(step as f32 / 20.)))
+        .find(|mixed| contrast(*mixed, back) >= target)
+        .unwrap_or(fore)
+}
+
+/// WCAG karşıtlık oranı (1–21).
+fn contrast(a: Hsla, b: Hsla) -> f32 {
+    let luminance = |color: Hsla| {
+        let color = Rgba::from(color);
+        let linear = |c: f32| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 /// Terminalin kendi teması; arayüzü izliyorsa `None`.
@@ -214,6 +257,43 @@ pub fn set_font_size(size: f32, cx: &mut App) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_theme_is_readable() {
+        for json in BUNDLED {
+            let set: gpui_kit::component::ThemeSet = serde_json::from_str(json).unwrap();
+            for config in set.themes {
+                let name = config.name.clone();
+                let mut theme = Theme::default();
+                theme.mode = config.mode;
+                theme.apply_config(&std::rc::Rc::new(config));
+                adjust(&mut theme);
+                let back = theme.background;
+                for (what, color, ground, least) in [
+                    ("ikincil metin", theme.muted_foreground, back, 4.5),
+                    (
+                        "açılır pencere",
+                        theme.popover_foreground,
+                        theme.popover,
+                        4.5,
+                    ),
+                    (
+                        "ikincil düğme",
+                        theme.secondary_foreground,
+                        theme.secondary,
+                        4.5,
+                    ),
+                    ("seçili satır", theme.accent_foreground, theme.accent, 4.5),
+                    ("kapalı anahtar", theme.switch, back, 3.),
+                    ("kenarlık", theme.border, back, 1.5),
+                ] {
+                    let ground = back.blend(ground);
+                    let ratio = contrast(ground.blend(color), ground);
+                    assert!(ratio >= least - 0.05, "{name}: {what} {ratio:.2}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn console_fonts_are_recognised_by_name() {

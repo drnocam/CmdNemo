@@ -3,20 +3,37 @@
 //! Arayüz bellekteki modeli kullanır. Yazmalar sırası korunarak tek bir iş
 //! parçacığında uygulanır, böylece disk beklemesi arayüzü dondurmaz. Komut ve
 //! geçmiş listeleri bellekte tutulmaz; aramalar aynı kuyrukta sorgu olarak çalışır.
+//!
+//! Sık yapılan küçük yazmalar (geçmiş, sayaç, sıra, durum) tek bir işlemde toplanır
+//! ve en geç [`BATCH_INTERVAL`] sonra diske yazılır. Okumalar aynı bağlantıdan
+//! yapıldığı için bekleyen yazmaları da görür.
 
 use std::{
     collections::HashMap,
+    fmt::Display,
     future::Future,
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::mpsc::{self, RecvTimeoutError},
     thread::JoinHandle,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context as _, Result};
+use cmd_builder_core::{CommandSpec, Source};
 use futures_lite::future::block_on;
-use turso::{Connection, IntoParams, Row, Value, params};
+use serde::{Deserialize, Serialize};
+use turso::{Connection, Database, IntoParams, Row, Value, params};
 
-use crate::{fuzzy, i18n::tr, instance, seed};
+use crate::{
+    backup::{Backup, Card, Personal},
+    cards::{CardDetail, CardRun, RUN_LIMIT, Template},
+    fuzzy,
+    i18n::tr,
+    instance, seed,
+};
+
+/// Ertelenmiş yazmaların diske en geç yazılma aralığı.
+pub const BATCH_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Geçmişte tutulan en fazla (benzersiz) komut sayısı, genel ve oturum başına.
 pub const HISTORY_LIMIT: usize = 1000;
@@ -37,6 +54,10 @@ pub struct SavedCommand {
     pub use_count: i64,
     /// Unix zamanı (ms); hiç kullanılmadıysa 0.
     pub last_used: i64,
+    /// Kartın parametrik tanımının kimliği; yoksa boş.
+    pub spec: String,
+    /// Oluşturucunun son durumu (`State`, JSON); yoksa boş.
+    pub state: String,
 }
 
 /// Virgülle ayrılmış metindeki etiketler; boşlar ve yinelenenler atılır.
@@ -55,7 +76,7 @@ pub fn join_tags(text: &str) -> String {
     tags(text).join(", ")
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct HistoryEntry {
     pub command: String,
     /// Unix zamanı (ms).
@@ -63,7 +84,7 @@ pub struct HistoryEntry {
     pub use_count: i64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SessionRow {
     pub id: i64,
     pub name: String,
@@ -72,7 +93,7 @@ pub struct SessionRow {
     pub layout: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TerminalRow {
     pub id: i64,
     pub session_id: i64,
@@ -83,11 +104,15 @@ pub struct TerminalRow {
     pub position: i64,
 }
 
-/// Açılışta bellekte tutulan küçük özet; komut ve geçmiş listeleri yoktur.
+/// Açılışta bellekte tutulan küçük özet; kart ve geçmiş listeleri yoktur.
 #[derive(Debug, Default)]
 pub struct Snapshot {
-    /// Alfabetik etiketler ve taşıyan komut sayısı. Çok etiketli komut her birinde sayılır.
+    /// Alfabetik etiketler ve taşıyan kart sayısı. Çok etiketli kart her birinde sayılır.
     pub categories: Vec<(String, usize)>,
+    /// Kullanıcının kategorileri, kendi sırasıyla.
+    pub category_names: Vec<String>,
+    /// Veritabanındaki tanımlar; yerleşikler dahil değil. Bozuk kayıtlar atlanır.
+    pub specs: Vec<CommandSpec>,
     pub settings: Vec<(String, String)>,
     /// Position, id sıralı.
     pub sessions: Vec<SessionRow>,
@@ -129,6 +154,10 @@ pub struct Hit {
     pub favorite: bool,
     pub use_count: i64,
     pub last_used: i64,
+    /// Kartın parametrik tanımı; yoksa boş.
+    pub spec: String,
+    /// Kartın son çalıştırdığı komut. Doluysa `command` da budur; yoksa `command` ilk şablondur.
+    pub last_run: Option<String>,
     /// Alan başına eşleşen karakterler. Kayıtlı: başlık, komut, etiketler, açıklama. Geçmiş: komut.
     pub positions: Vec<Vec<u32>>,
 }
@@ -149,11 +178,54 @@ pub struct DeletedHistory {
     pub sessions: Vec<(i64, HistoryEntry)>,
 }
 
+/// Geri yüklemenin sonucu.
+#[derive(Debug)]
+pub struct Restored {
+    /// Eklenen kalıp sayısı.
+    pub added: usize,
+    /// Arayüzün bellekte tuttuğu özetin yeni hâli.
+    pub snapshot: Snapshot,
+}
+
+#[derive(Debug)]
+pub enum RestoreMode {
+    /// Yalnız komutlar; eksikler eklenir, var olan hiçbir kayda dokunulmaz.
+    Merge,
+    /// Yedekte ne varsa eskisinin yerine geçer. Önce şu anki her şey bu dosyaya yedeklenir.
+    Replace(PathBuf),
+}
+
 #[derive(Debug)]
 pub enum Op {
-    /// Kimliği 0 olan kayıt yenidir; kimliği veritabanı verir.
-    PutCommand(SavedCommand),
-    DeleteCommand(i64),
+    /// `true` ise oturumlar, geçmiş ve ayarlar da yedeğe girer.
+    Export(bool, async_channel::Sender<Result<Backup>>),
+    /// Kişisel kayıtlar da değişirse kuyruk kapanır ve sonraki yazmalar yok sayılır:
+    /// ekrandaki eski oturumlar yenilerin üzerine yazılmasın. Program yeniden başlatılmalı.
+    Restore(
+        Box<Backup>,
+        RestoreMode,
+        async_channel::Sender<Result<Restored>>,
+    ),
+    /// Kimliği 0 olan kart yenidir; kimliği yanıtlanır. Şablonlar verilen sırayla eklenir.
+    PutCard(SavedCommand, Vec<Template>, async_channel::Sender<i64>),
+    /// Kartı şablonları ve son komutlarıyla siler; geri almak için yedeğini yanıtlar.
+    DeleteCard(i64, async_channel::Sender<CardDetail>),
+    /// Silinen kartı aynı kimlik ve sırayla geri koyar.
+    RestoreCard(CardDetail),
+    LoadCard(i64, async_channel::Sender<Option<CardDetail>>),
+    /// Kimliği 0 olan şablon kartın en üstüne eklenir; kimliği yanıtlanır.
+    PutTemplate(Template, async_channel::Sender<i64>),
+    DeleteTemplate(i64),
+    /// Şablonların üstten alta yeni sırası.
+    OrderTemplates(Vec<i64>),
+    RecordRun(i64, CardRun),
+    ClearRuns(i64),
+    /// Kartın oluşturucu durumu (JSON).
+    PutState(i64, String),
+    /// Tanım kimliği ve tanımın JSON'u; aynı kimlikli olanın yerine geçer.
+    PutSpec(String, String),
+    DeleteSpec(String),
+    SetCategories(Vec<String>),
     ToggleFavorite(i64),
     /// Kimlik ve kullanım zamanı (ms).
     MarkUsed(i64, i64),
@@ -177,6 +249,28 @@ pub enum Op {
     Categories(async_channel::Sender<Vec<(String, usize)>>),
 }
 
+impl Op {
+    /// Toplu işleme giren, gecikmeli yazılan işlemler.
+    fn is_deferred(&self) -> bool {
+        matches!(
+            self,
+            Op::Record { .. }
+                | Op::MarkUsed(..)
+                | Op::RecordRun(..)
+                | Op::OrderTemplates(_)
+                | Op::PutState(..)
+        )
+    }
+
+    /// Yalnız okuyan işlemler; açık toplu işlemi kapatmaz.
+    fn is_read(&self) -> bool {
+        matches!(
+            self,
+            Op::Search(..) | Op::Categories(_) | Op::LoadCard(..) | Op::Export(..)
+        )
+    }
+}
+
 /// Yazma kuyruğu. Düşürüldüğünde bekleyen yazmalar bitene kadar bekler.
 pub struct Store {
     tx: Option<mpsc::Sender<Op>>,
@@ -191,22 +285,27 @@ impl Store {
         errors: async_channel::Sender<String>,
     ) -> Result<(Self, Snapshot)> {
         let (conn, snapshot) = block_on(async {
-            let conn = connect(path).await?;
+            let (mut db, mut conn) = connect(path).await?;
+            if let Some(path) = path {
+                let version = schema_version(&conn).await?;
+                if (1..seed::VERSION).contains(&version) {
+                    // Yedek, şemaya dokunulmadan ve bağlantı kapalıyken alınır.
+                    drop(conn);
+                    drop(db);
+                    backup(path, version)?;
+                    (db, conn) = connect(Some(path)).await?;
+                }
+            }
             migrate(&conn).await.context(tr!("error.schema"))?;
             let snapshot = load(&conn).await.context(tr!("error.load"))?;
+            drop(db);
             anyhow::Ok((conn, snapshot))
         })?;
 
         let (tx, rx) = mpsc::channel::<Op>();
         let worker = std::thread::Builder::new()
             .name("db".into())
-            .spawn(move || {
-                while let Ok(op) = rx.recv() {
-                    if let Err(err) = block_on(apply(&conn, op)) {
-                        let _ = errors.try_send(format!("{err:#}"));
-                    }
-                }
-            })?;
+            .spawn(move || work(conn, rx, errors))?;
         Ok((
             Self {
                 tx: Some(tx),
@@ -235,6 +334,85 @@ impl Drop for Store {
     fn drop(&mut self) {
         self.flush();
     }
+}
+
+/// Yazma iş parçacığı. Gecikmeli yazmalar açık bir işlemde toplanır; diğer yazmalar
+/// önce işlemi kapatır. Okumalar işlemi kapatmaz, bekleyen yazmaları görür.
+fn work(conn: Connection, rx: mpsc::Receiver<Op>, errors: async_channel::Sender<String>) {
+    // Açık işlemin ne zaman COMMIT edileceği.
+    let mut due: Option<Instant> = None;
+    loop {
+        let next = match due {
+            Some(due) => rx.recv_timeout(due.saturating_duration_since(Instant::now())),
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match next {
+            Ok(op) if op.is_deferred() => {
+                if due.is_none() {
+                    match block_on(conn.execute("BEGIN", ())) {
+                        Ok(_) => due = Some(Instant::now() + BATCH_INTERVAL),
+                        Err(err) => note(&errors, err),
+                    }
+                }
+                if let Err(err) = block_on(apply(&conn, op)) {
+                    note(&errors, err);
+                }
+            }
+            Ok(op) => {
+                if !op.is_read() && due.is_some() {
+                    if let Err(err) = block_on(commit(&conn)) {
+                        // İşlem açık kalır; bu yazma da ona katılır, COMMIT yeniden denenir.
+                        note(&errors, err);
+                        due = Some(Instant::now() + BATCH_INTERVAL);
+                    } else {
+                        due = None;
+                    }
+                }
+                if let Op::Restore(backup, mode, reply) = op {
+                    let restored = block_on(restore(&conn, &backup, &mode));
+                    let closes = restored.is_ok()
+                        && backup.personal.is_some()
+                        && matches!(mode, RestoreMode::Replace(_));
+                    let _ = reply.try_send(restored);
+                    if closes {
+                        break;
+                    }
+                    continue;
+                }
+                if let Err(err) = block_on(apply(&conn, op)) {
+                    note(&errors, err);
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => match block_on(commit(&conn)) {
+                Ok(()) => due = None,
+                Err(err) => {
+                    note(&errors, err);
+                    due = Some(Instant::now() + BATCH_INTERVAL);
+                }
+            },
+            Err(RecvTimeoutError::Disconnected) => {
+                if due.is_some() {
+                    // Kapanışta bir kez daha denenir.
+                    if let Err(err) = block_on(commit(&conn)) {
+                        note(&errors, err);
+                        if let Err(err) = block_on(commit(&conn)) {
+                            note(&errors, err);
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+}
+
+fn note(errors: &async_channel::Sender<String>, err: impl Display) {
+    let _ = errors.try_send(format!("{err:#}"));
+}
+
+async fn commit(conn: &Connection) -> Result<()> {
+    conn.execute("COMMIT", ()).await?;
+    Ok(())
 }
 
 /// Programın eski adıyla tutulmuş kayıtları ilk açılışta yeni klasöre kopyalar;
@@ -287,7 +465,7 @@ pub fn default_path() -> Result<PathBuf> {
         .join(FILE_NAME))
 }
 
-async fn connect(path: Option<&Path>) -> Result<Connection> {
+async fn connect(path: Option<&Path>) -> Result<(Database, Connection)> {
     let path = match path {
         None => ":memory:".to_string(),
         Some(path) => {
@@ -304,22 +482,54 @@ async fn connect(path: Option<&Path>) -> Result<Connection> {
         }
     };
     let db = turso::Builder::new_local(&path).build().await?;
-    Ok(db.connect()?)
+    let conn = db.connect()?;
+    Ok((db, conn))
+}
+
+/// Şema sürümü; veritabanı boşsa ya da sürüm yazılmamışsa 0.
+async fn schema_version(conn: &Connection) -> Result<i64> {
+    let tables = scalar(
+        conn,
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
+        (),
+    )
+    .await?;
+    if tables == 0 {
+        return Ok(0);
+    }
+    scalar(
+        conn,
+        "SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'schema'",
+        (),
+    )
+    .await
+}
+
+/// Veritabanını yan dosyalarıyla (`commands.db-wal` gibi) `commands.db.v<sürüm>.bak`
+/// adına kopyalar. Var olan yedeğin üzerine yazmaz; yedek alınamazsa hata döner.
+fn backup(path: &Path, version: i64) -> Result<()> {
+    let dir = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let base = path.file_name().unwrap_or_default().to_string_lossy();
+    let copy_all = || -> std::io::Result<()> {
+        for side in ["", "-wal", "-shm"] {
+            let source = dir.join(format!("{base}{side}"));
+            let target = dir.join(format!("{base}.v{version}.bak{side}"));
+            // Yan dosyalar olmayabilir, asıl dosya olmalı.
+            if !target.exists() && (side.is_empty() || source.exists()) {
+                std::fs::copy(source, target)?;
+            }
+        }
+        Ok(())
+    };
+    copy_all().context(tr!("error.backup"))
 }
 
 async fn migrate(conn: &Connection) -> Result<()> {
     for sql in [
         "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        "CREATE TABLE IF NOT EXISTS commands (
-            id INTEGER PRIMARY KEY,
-            title TEXT NOT NULL,
-            command TEXT NOT NULL,
-            description TEXT NOT NULL,
-            category TEXT NOT NULL,
-            favorite INTEGER NOT NULL,
-            use_count INTEGER NOT NULL,
-            last_used INTEGER NOT NULL
-        )",
         "CREATE TABLE IF NOT EXISTS history (
             command TEXT PRIMARY KEY,
             last_used INTEGER NOT NULL,
@@ -346,58 +556,130 @@ async fn migrate(conn: &Connection) -> Result<()> {
             use_count INTEGER NOT NULL,
             PRIMARY KEY (session_id, command)
         )",
-        // Geçmişteki komutun kayıtlı karşılığı her aramada buradan bulunur.
-        "CREATE INDEX IF NOT EXISTS commands_command ON commands (command)",
     ] {
         conn.execute(sql, ()).await?;
     }
 
-    // Hazır komutlar her sürümde bir kez eklenir; silinenler geri gelmez.
-    let schema = scalar(
-        conn,
-        "SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'schema'",
-        (),
-    )
-    .await?;
-    let fresh = match schema {
-        0 => seed::commands(),
-        version @ 1..seed::VERSION => seed::added_after(version),
-        _ => return Ok(()),
-    };
+    let schema = schema_version(conn).await?;
+    // Yeni sürümden ya da bilinmeyen bir şemadan dokunulmaz.
+    if schema >= seed::VERSION {
+        return Ok(());
+    }
+
+    // Sürüm 4 ve öncesinin komutları taşınmaz; hazır kartlar ve kategoriler bir kez eklenir.
     atomically(conn, async {
-        if matches!(schema, 1 | 2) {
-            // Sürüm 3 çoklu etiket getirdi. Eski hazır komutlara yeni etiketleri; etiketi değiştirilmiş olana dokunulmaz.
-            for command in seed::commands() {
-                let first = tags(&command.category)[0];
-                conn.execute(
-                    "UPDATE commands SET category = ?1 WHERE command = ?2 AND category = ?3",
-                    params![command.category.as_str(), command.command.as_str(), first],
-                )
-                .await?;
-            }
+        for sql in [
+            "DROP TABLE IF EXISTS commands",
+            "CREATE TABLE IF NOT EXISTS cards (
+                id INTEGER PRIMARY KEY,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                category TEXT NOT NULL,
+                favorite INTEGER NOT NULL,
+                use_count INTEGER NOT NULL,
+                last_used INTEGER NOT NULL,
+                spec TEXT NOT NULL,
+                state TEXT NOT NULL
+            )",
+            "CREATE TABLE IF NOT EXISTS templates (
+                id INTEGER PRIMARY KEY,
+                card_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                command TEXT NOT NULL,
+                source TEXT NOT NULL,
+                sort_order INTEGER NOT NULL
+            )",
+            "CREATE INDEX IF NOT EXISTS templates_card ON templates (card_id)",
+            "CREATE INDEX IF NOT EXISTS templates_command ON templates (command)",
+            "CREATE TABLE IF NOT EXISTS card_runs (
+                card_id INTEGER NOT NULL,
+                command TEXT NOT NULL,
+                source TEXT NOT NULL,
+                last_used INTEGER NOT NULL,
+                copied INTEGER NOT NULL,
+                PRIMARY KEY (card_id, command)
+            )",
+            "CREATE TABLE IF NOT EXISTS specs (
+                id TEXT PRIMARY KEY,
+                body TEXT NOT NULL
+            )",
+            "CREATE TABLE IF NOT EXISTS categories (
+                name TEXT PRIMARY KEY,
+                sort_order INTEGER NOT NULL
+            )",
+        ] {
+            conn.execute(sql, ()).await?;
         }
-        for mut command in fresh {
-            let known = scalar(
-                conn,
-                "SELECT COUNT(*) FROM commands WHERE command = ?1",
-                params![command.command.as_str()],
-            )
-            .await?;
-            if known > 0 {
-                continue;
-            }
-            // Kullanıcının kayıtlarıyla çakışmasın diye kimliği veritabanı verir.
-            command.id = 0;
-            put_command(conn, &command).await?;
-        }
+
+        add_seeds(conn).await?;
         put_setting(conn, "schema", &seed::VERSION.to_string()).await
     })
     .await
 }
 
+/// Hazır kartları ve ilk etiketlerini kategori olarak ekler. Tanımının kartı zaten
+/// varsa kullanıcının düzenlediği kalıplara dokunulmaz, yalnız eksik düz ve zincir
+/// komutlar sona eklenir.
+async fn add_seeds(conn: &Connection) -> Result<()> {
+    // Açılışta kullanıcının dili henüz uygulanmamıştır; seçtiyse kayıttan okunur.
+    let chosen: Vec<String> = select(
+        conn,
+        "SELECT value FROM settings WHERE key = 'language' AND value <> ''",
+        (),
+        |row| row.get(0),
+    )
+    .await?;
+    let lang = match chosen.into_iter().next() {
+        Some(lang) => lang,
+        None => rust_i18n::locale().to_string(),
+    };
+    for (card, templates) in seed::cards(&lang) {
+        let existing = scalar(
+            conn,
+            "SELECT id FROM cards WHERE spec = ?1 AND spec <> '' ORDER BY id LIMIT 1",
+            params![card.spec.as_str()],
+        )
+        .await?;
+        if existing == 0 {
+            insert_card(conn, &card, &templates).await?;
+        } else {
+            for template in templates {
+                let known = scalar(
+                    conn,
+                    "SELECT COUNT(*) FROM templates WHERE card_id = ?1 AND command = ?2",
+                    params![existing, template.command.as_str()],
+                )
+                .await?;
+                if known == 0 && !matches!(template.source, Source::Param { .. }) {
+                    let order = next_order(conn, existing).await?;
+                    insert_template(conn, existing, &template, order).await?;
+                }
+            }
+        }
+        if let Some(name) = tags(&card.category).first() {
+            conn.execute(
+                "INSERT OR IGNORE INTO categories (name, sort_order)
+                 VALUES (?1, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM categories))",
+                params![*name],
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 async fn load(conn: &Connection) -> Result<Snapshot> {
     Ok(Snapshot {
         categories: categories(conn).await?,
+        category_names: select(
+            conn,
+            "SELECT name FROM categories ORDER BY sort_order, name",
+            (),
+            |row| row.get(0),
+        )
+        .await?,
+        specs: stored_specs(conn).await?,
         settings: select(conn, "SELECT key, value FROM settings", (), |row| {
             Ok((row.get(0)?, row.get(1)?))
         })
@@ -476,21 +758,70 @@ async fn atomically<T>(conn: &Connection, body: impl Future<Output = Result<T>>)
 
 async fn apply(conn: &Connection, op: Op) -> Result<()> {
     match op {
-        Op::PutCommand(command) => put_command(conn, &command).await?,
-        Op::DeleteCommand(id) => {
-            conn.execute("DELETE FROM commands WHERE id = ?1", params![id])
+        Op::PutCard(card, templates, reply) => {
+            let id = atomically(conn, put_card(conn, &card, &templates)).await?;
+            let _ = reply.try_send(id);
+        }
+        Op::DeleteCard(id, reply) => {
+            if let Some(detail) = atomically(conn, delete_card(conn, id)).await? {
+                let _ = reply.try_send(detail);
+            }
+        }
+        Op::RestoreCard(detail) => atomically(conn, restore_card(conn, &detail)).await?,
+        Op::LoadCard(id, reply) => {
+            let _ = reply.try_send(load_card(conn, id).await?);
+        }
+        Op::PutTemplate(template, reply) => {
+            let id = put_template(conn, &template).await?;
+            let _ = reply.try_send(id);
+        }
+        Op::DeleteTemplate(id) => {
+            conn.execute("DELETE FROM templates WHERE id = ?1", params![id])
                 .await?;
         }
+        Op::OrderTemplates(ids) => {
+            for (order, id) in ids.into_iter().enumerate() {
+                conn.execute(
+                    "UPDATE templates SET sort_order = ?2 WHERE id = ?1",
+                    params![id, order as i64],
+                )
+                .await?;
+            }
+        }
+        Op::RecordRun(card, run) => record_run(conn, card, &run).await?,
+        Op::ClearRuns(card) => {
+            conn.execute("DELETE FROM card_runs WHERE card_id = ?1", params![card])
+                .await?;
+        }
+        Op::PutState(card, state) => {
+            conn.execute(
+                "UPDATE cards SET state = ?2 WHERE id = ?1",
+                params![card, state.as_str()],
+            )
+            .await?;
+        }
+        Op::PutSpec(id, body) => {
+            conn.execute(
+                "INSERT OR REPLACE INTO specs (id, body) VALUES (?1, ?2)",
+                params![id.as_str(), body.as_str()],
+            )
+            .await?;
+        }
+        Op::DeleteSpec(id) => {
+            conn.execute("DELETE FROM specs WHERE id = ?1", params![id.as_str()])
+                .await?;
+        }
+        Op::SetCategories(names) => atomically(conn, set_categories(conn, &names)).await?,
         Op::ToggleFavorite(id) => {
             conn.execute(
-                "UPDATE commands SET favorite = 1 - favorite WHERE id = ?1",
+                "UPDATE cards SET favorite = 1 - favorite WHERE id = ?1",
                 params![id],
             )
             .await?;
         }
         Op::MarkUsed(id, time) => {
             conn.execute(
-                "UPDATE commands SET use_count = use_count + 1, last_used = ?2 WHERE id = ?1",
+                "UPDATE cards SET use_count = use_count + 1, last_used = ?2 WHERE id = ?1",
                 params![id, time],
             )
             .await?;
@@ -520,14 +851,7 @@ async fn apply(conn: &Connection, op: Op) -> Result<()> {
             let _ = reply.try_send(added);
         }
         Op::SetSetting(key, value) => put_setting(conn, &key, &value).await?,
-        Op::PutSession(row) => {
-            conn.execute(
-                "INSERT OR REPLACE INTO sessions (id, name, position, layout)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![row.id, row.name.as_str(), row.position, row.layout.as_str()],
-            )
-            .await?;
-        }
+        Op::PutSession(row) => put_session(conn, &row).await?,
         Op::DeleteSession(id) => {
             atomically(conn, async {
                 conn.execute(
@@ -546,22 +870,7 @@ async fn apply(conn: &Connection, op: Op) -> Result<()> {
             })
             .await?;
         }
-        Op::PutTerminal(row) => {
-            conn.execute(
-                "INSERT OR REPLACE INTO session_terminals
-                 (id, session_id, name, cwd, last_command, position)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    row.id,
-                    row.session_id,
-                    row.name.as_str(),
-                    row.cwd.as_str(),
-                    row.last_command.as_str(),
-                    row.position
-                ],
-            )
-            .await?;
-        }
+        Op::PutTerminal(row) => put_terminal(conn, &row).await?,
         Op::DeleteTerminal(id) => {
             conn.execute("DELETE FROM session_terminals WHERE id = ?1", params![id])
                 .await?;
@@ -573,52 +882,380 @@ async fn apply(conn: &Connection, op: Op) -> Result<()> {
         Op::Categories(reply) => {
             let _ = reply.try_send(categories(conn).await?);
         }
+        Op::Export(everything, reply) => {
+            let _ = reply.try_send(export(conn, everything).await);
+        }
+        // Kuyruğu kapatabildiği için `work` içinde ele alınır.
+        Op::Restore(..) => {}
     }
     Ok(())
 }
 
-async fn put_command(conn: &Connection, c: &SavedCommand) -> Result<()> {
-    let category = join_tags(&c.category);
-    if c.id == 0 {
+/// Kart satırı; `command` boş kalır, bkz. [`load_card`].
+fn card_at(row: &Row) -> turso::Result<SavedCommand> {
+    Ok(SavedCommand {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        description: row.get(2)?,
+        category: row.get(3)?,
+        favorite: row.get::<i64>(4)? != 0,
+        use_count: row.get(5)?,
+        last_used: row.get(6)?,
+        spec: row.get(7)?,
+        state: row.get(8)?,
+        ..Default::default()
+    })
+}
+
+fn template_at(row: &Row) -> turso::Result<Template> {
+    Ok(Template {
+        id: row.get(0)?,
+        card_id: row.get(1)?,
+        title: row.get(2)?,
+        description: row.get(3)?,
+        command: row.get(4)?,
+        source: Source::from_json(&row.get::<String>(5)?),
+    })
+}
+
+fn run_at(row: &Row) -> turso::Result<CardRun> {
+    Ok(CardRun {
+        command: row.get(0)?,
+        source: Source::from_json(&row.get::<String>(1)?),
+        last_used: row.get(2)?,
+        copied: row.get::<i64>(3)? != 0,
+    })
+}
+
+/// Kartı, şablonlarını ve son komutlarını okur; kart yoksa `None`.
+/// Kartın temsilî komutu: son çalıştırılan, yoksa ilk şablon.
+async fn load_card(conn: &Connection, id: i64) -> Result<Option<CardDetail>> {
+    let found = select(
+        conn,
+        "SELECT id, title, description, category, favorite, use_count, last_used, spec, state
+         FROM cards WHERE id = ?1",
+        params![id],
+        card_at,
+    )
+    .await?;
+    let Some(mut card) = found.into_iter().next() else {
+        return Ok(None);
+    };
+    let templates = select(
+        conn,
+        "SELECT id, card_id, title, description, command, source
+         FROM templates WHERE card_id = ?1 ORDER BY sort_order, id",
+        params![id],
+        template_at,
+    )
+    .await?;
+    let runs = select(
+        conn,
+        "SELECT command, source, last_used, copied FROM card_runs
+         WHERE card_id = ?1 ORDER BY last_used DESC LIMIT ?2",
+        params![id, RUN_LIMIT as i64],
+        run_at,
+    )
+    .await?;
+    // Son çalıştırılan komut listenin dışında kaldıysa ayrıca aranır.
+    let last_run = match runs.iter().find(|run| !run.copied) {
+        Some(run) => Some(run.command.clone()),
+        None => select(
+            conn,
+            "SELECT command FROM card_runs WHERE card_id = ?1 AND copied = 0
+             ORDER BY last_used DESC LIMIT 1",
+            params![id],
+            |row| row.get::<String>(0),
+        )
+        .await?
+        .into_iter()
+        .next(),
+    };
+    card.command = last_run
+        .or_else(|| templates.first().map(|template| template.command.clone()))
+        .unwrap_or_default();
+    Ok(Some(CardDetail {
+        card,
+        templates,
+        runs,
+    }))
+}
+
+/// Yeni kartı ve şablonlarını (verilen sırayla) ekler; kimliği döner.
+async fn insert_card(
+    conn: &Connection,
+    card: &SavedCommand,
+    templates: &[Template],
+) -> Result<i64> {
+    let category = join_tags(&card.category);
+    conn.execute(
+        "INSERT INTO cards
+         (title, description, category, favorite, use_count, last_used, spec, state)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            card.title.as_str(),
+            card.description.as_str(),
+            category.as_str(),
+            card.favorite as i64,
+            card.use_count,
+            card.last_used,
+            card.spec.as_str(),
+            card.state.as_str()
+        ],
+    )
+    .await?;
+    let id = conn.last_insert_rowid();
+    for (order, template) in templates.iter().enumerate() {
+        insert_template(conn, id, template, order as i64).await?;
+    }
+    Ok(id)
+}
+
+/// Kart ekler (kimliği 0) ya da başlık, açıklama, etiket ve tanımını günceller.
+/// Güncellemede şablonlar `put_template` gibi davranır: kimliği 0 olan en alta eklenir.
+async fn put_card(conn: &Connection, card: &SavedCommand, templates: &[Template]) -> Result<i64> {
+    if card.id == 0 {
+        return insert_card(conn, card, templates).await;
+    }
+    let category = join_tags(&card.category);
+    conn.execute(
+        "UPDATE cards SET title = ?2, description = ?3, category = ?4, spec = ?5 WHERE id = ?1",
+        params![
+            card.id,
+            card.title.as_str(),
+            card.description.as_str(),
+            category.as_str(),
+            card.spec.as_str()
+        ],
+    )
+    .await?;
+    for template in templates {
+        if template.id == 0 {
+            let order = next_order(conn, card.id).await?;
+            insert_template(conn, card.id, template, order).await?;
+        } else {
+            update_template(conn, template).await?;
+        }
+    }
+    Ok(card.id)
+}
+
+/// Kartı ve şablonlarını, son komutlarıyla birlikte siler; yedeği döner.
+async fn delete_card(conn: &Connection, id: i64) -> Result<Option<CardDetail>> {
+    let Some(detail) = load_card(conn, id).await? else {
+        return Ok(None);
+    };
+    conn.execute("DELETE FROM card_runs WHERE card_id = ?1", params![id])
+        .await?;
+    conn.execute("DELETE FROM templates WHERE card_id = ?1", params![id])
+        .await?;
+    conn.execute("DELETE FROM cards WHERE id = ?1", params![id])
+        .await?;
+    Ok(Some(detail))
+}
+
+/// Silinen kartı aynı kimlik ve sırayla geri koyar.
+async fn restore_card(conn: &Connection, detail: &CardDetail) -> Result<()> {
+    let card = &detail.card;
+    let category = join_tags(&card.category);
+    conn.execute(
+        "INSERT OR REPLACE INTO cards
+         (id, title, description, category, favorite, use_count, last_used, spec, state)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            card.id,
+            card.title.as_str(),
+            card.description.as_str(),
+            category.as_str(),
+            card.favorite as i64,
+            card.use_count,
+            card.last_used,
+            card.spec.as_str(),
+            card.state.as_str()
+        ],
+    )
+    .await?;
+    for (order, template) in detail.templates.iter().enumerate() {
+        let source = template.source.to_json();
         conn.execute(
-            "INSERT INTO commands
-             (title, command, description, category, favorite, use_count, last_used)
+            "INSERT OR REPLACE INTO templates
+             (id, card_id, title, description, command, source, sort_order)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
-                c.title.as_str(),
-                c.command.as_str(),
-                c.description.as_str(),
-                category.as_str(),
-                c.favorite as i64,
-                c.use_count,
-                c.last_used
+                template.id,
+                card.id,
+                template.title.as_str(),
+                template.description.as_str(),
+                template.command.as_str(),
+                source.as_str(),
+                order as i64
             ],
         )
         .await?;
-    } else {
+    }
+    for run in &detail.runs {
+        let source = run.source.to_json();
         conn.execute(
-            "INSERT OR REPLACE INTO commands
-             (id, title, command, description, category, favorite, use_count, last_used)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT OR REPLACE INTO card_runs (card_id, command, source, last_used, copied)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
-                c.id,
-                c.title.as_str(),
-                c.command.as_str(),
-                c.description.as_str(),
-                category.as_str(),
-                c.favorite as i64,
-                c.use_count,
-                c.last_used
+                card.id,
+                run.command.as_str(),
+                source.as_str(),
+                run.last_used,
+                run.copied as i64
             ],
         )
         .await?;
     }
     Ok(())
+}
+
+/// Kartın en altına eklenecek şablonun sırası.
+async fn next_order(conn: &Connection, card_id: i64) -> Result<i64> {
+    scalar(
+        conn,
+        "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM templates WHERE card_id = ?1",
+        params![card_id],
+    )
+    .await
+}
+
+/// Yeni şablonu verilen sıraya ekler (en üst için `order`).
+async fn insert_template(
+    conn: &Connection,
+    card_id: i64,
+    template: &Template,
+    order: i64,
+) -> Result<i64> {
+    let source = template.source.to_json();
+    conn.execute(
+        "INSERT INTO templates (card_id, title, description, command, source, sort_order)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            card_id,
+            template.title.as_str(),
+            template.description.as_str(),
+            template.command.as_str(),
+            source.as_str(),
+            order
+        ],
+    )
+    .await?;
+    Ok(conn.last_insert_rowid())
+}
+
+async fn update_template(conn: &Connection, template: &Template) -> Result<()> {
+    let source = template.source.to_json();
+    conn.execute(
+        "UPDATE templates SET title = ?2, description = ?3, command = ?4, source = ?5
+         WHERE id = ?1",
+        params![
+            template.id,
+            template.title.as_str(),
+            template.description.as_str(),
+            template.command.as_str(),
+            source.as_str()
+        ],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Yeni şablon (kimliği 0) kartın en üstüne eklenir; kimliği döner.
+async fn put_template(conn: &Connection, template: &Template) -> Result<i64> {
+    if template.id != 0 {
+        update_template(conn, template).await?;
+        return Ok(template.id);
+    }
+    let order = scalar(
+        conn,
+        "SELECT COALESCE(MIN(sort_order), 1) - 1 FROM templates WHERE card_id = ?1",
+        params![template.card_id],
+    )
+    .await?;
+    insert_template(conn, template.card_id, template, order).await
+}
+
+/// Kartın son komutuna ekler; aynı komut tek satır kalır, sınır aşılırsa en eskisi gider.
+/// Kopya, aynı komutun çalıştırılmış kaydını ezmez; son çalıştırılan her zaman kalır.
+async fn record_run(conn: &Connection, card_id: i64, run: &CardRun) -> Result<()> {
+    let source = run.source.to_json();
+    conn.execute(
+        "INSERT INTO card_runs (card_id, command, source, last_used, copied)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (card_id, command) DO UPDATE SET
+            source = excluded.source,
+            last_used = excluded.last_used,
+            copied = excluded.copied
+         WHERE excluded.copied = 0 OR card_runs.copied = 1",
+        params![
+            card_id,
+            run.command.as_str(),
+            source.as_str(),
+            run.last_used,
+            run.copied as i64
+        ],
+    )
+    .await?;
+    conn.execute(
+        "DELETE FROM card_runs WHERE card_id = ?1
+         AND command NOT IN
+           (SELECT command FROM card_runs WHERE card_id = ?1 ORDER BY last_used DESC LIMIT ?2)
+         AND command NOT IN
+           (SELECT command FROM card_runs WHERE card_id = ?1 AND copied = 0
+            ORDER BY last_used DESC LIMIT 1)",
+        params![card_id, RUN_LIMIT as i64],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Kullanıcının kategorileri, verilen sırayla; eskileri silinir.
+async fn set_categories(conn: &Connection, names: &[String]) -> Result<()> {
+    conn.execute("DELETE FROM categories", ()).await?;
+    for (order, name) in names
+        .iter()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+        .enumerate()
+    {
+        conn.execute(
+            "INSERT OR IGNORE INTO categories (name, sort_order) VALUES (?1, ?2)",
+            params![name, order as i64],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Veritabanındaki tanımlar; bozuk olanlar atlanır, açılışı bozmaz.
+async fn stored_specs(conn: &Connection) -> Result<Vec<CommandSpec>> {
+    let bodies: Vec<String> = select(conn, "SELECT body FROM specs ORDER BY id", (), |row| {
+        row.get(0)
+    })
+    .await?;
+    Ok(bodies
+        .iter()
+        .filter_map(|body| CommandSpec::parse(body).ok())
+        .collect())
+}
+
+/// Tanım kimliğine göre etiketler; veritabanındaki yerleşiği ezer.
+async fn spec_tags(conn: &Connection) -> Result<HashMap<String, Vec<String>>> {
+    let mut specs = cmd_builder_core::builtin_specs();
+    for spec in stored_specs(conn).await? {
+        match specs.iter_mut().find(|slot| slot.id == spec.id) {
+            Some(slot) => *slot = spec,
+            None => specs.push(spec),
+        }
+    }
+    Ok(specs.into_iter().map(|spec| (spec.id, spec.tags)).collect())
 }
 
 async fn categories(conn: &Connection) -> Result<Vec<(String, usize)>> {
     let rows: Vec<String> =
-        select(conn, "SELECT category FROM commands", (), |row| row.get(0)).await?;
+        select(conn, "SELECT category FROM cards", (), |row| row.get(0)).await?;
     let mut counts = HashMap::new();
     for tag in rows.iter().flat_map(|row| tags(row)) {
         *counts.entry(tag.to_string()).or_insert(0) += 1;
@@ -628,42 +1265,266 @@ async fn categories(conn: &Connection) -> Result<Vec<(String, usize)>> {
     Ok(out)
 }
 
-/// Komutu genel geçmişe ve (varsa) oturum geçmişine yazar; sayaçları artırır.
-async fn record(conn: &Connection, session: Option<i64>, command: &str, time: i64) -> Result<()> {
-    atomically(conn, async {
-        let count = scalar(
-            conn,
-            "SELECT use_count FROM history WHERE command = ?1",
-            params![command],
-        )
-        .await?;
-        conn.execute(
-            "INSERT OR REPLACE INTO history (command, last_used, use_count)
-             VALUES (?1, ?2, ?3)",
-            params![command, time, count + 1],
-        )
-        .await?;
-        prune(conn, None).await?;
-        if let Some(session) = session {
-            let count = scalar(
-                conn,
-                "SELECT use_count FROM session_history WHERE session_id = ?1 AND command = ?2",
-                params![session, command],
-            )
-            .await?;
-            conn.execute(
-                "INSERT OR REPLACE INTO session_history (session_id, command, last_used, use_count)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![session, command, time, count + 1],
-            )
-            .await?;
-            prune(conn, Some(session)).await?;
+async fn export(conn: &Connection, everything: bool) -> Result<Backup> {
+    let snapshot = load(conn).await?;
+    let ids: Vec<i64> = select(conn, "SELECT id FROM cards ORDER BY id", (), |row| {
+        row.get(0)
+    })
+    .await?;
+    let mut cards = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Some(detail) = load_card(conn, id).await? {
+            cards.push(Card::new(detail, everything));
         }
-        Ok(())
+    }
+    let personal = if everything {
+        Some(Personal {
+            // Şema sürümü dosyanın değil, veritabanının bilgisidir.
+            settings: snapshot
+                .settings
+                .into_iter()
+                .filter(|(key, _)| key != "schema")
+                .collect(),
+            sessions: snapshot.sessions,
+            terminals: snapshot.terminals,
+            history: select(
+                conn,
+                "SELECT command, last_used, use_count FROM history ORDER BY last_used DESC, command",
+                (),
+                |row| history_at(row, 0),
+            )
+            .await?,
+            session_history: select(
+                conn,
+                "SELECT session_id, command, last_used, use_count FROM session_history
+                 ORDER BY session_id, last_used DESC, command",
+                (),
+                |row| Ok((row.get(0)?, history_at(row, 1)?)),
+            )
+            .await?,
+        })
+    } else {
+        None
+    };
+    Ok(Backup {
+        categories: snapshot.category_names,
+        specs: snapshot.specs,
+        cards,
+        personal,
+        ..Default::default()
+    })
+}
+
+async fn restore(conn: &Connection, backup: &Backup, mode: &RestoreMode) -> Result<Restored> {
+    if let RestoreMode::Replace(current) = mode {
+        export(conn, true)
+            .await?
+            .write(current)
+            .with_context(|| tr!("backup.safety_failed", path = current.display()))?;
+    }
+    atomically(conn, async {
+        let added = match mode {
+            RestoreMode::Merge => merge_commands(conn, backup).await?,
+            RestoreMode::Replace(_) => {
+                replace_commands(conn, backup).await?;
+                if let Some(personal) = &backup.personal {
+                    replace_personal(conn, personal).await?;
+                }
+                backup.command_count()
+            }
+        };
+        let snapshot = load(conn).await?;
+        Ok(Restored { added, snapshot })
     })
     .await
 }
 
+/// Eksik kartları, kalıpları, tanımları ve kategorileri ekler. Kart tanımıyla, tanımı
+/// yoksa başlığıyla eşleşir; kalıp komutuyla. Eklenen kalıp sayısını döner.
+async fn merge_commands(conn: &Connection, backup: &Backup) -> Result<usize> {
+    let mut added = 0;
+    for spec in &backup.specs {
+        conn.execute(
+            "INSERT OR IGNORE INTO specs (id, body) VALUES (?1, ?2)",
+            params![spec.id.as_str(), spec.to_json()],
+        )
+        .await?;
+    }
+    for card in &backup.cards {
+        let existing = scalar(
+            conn,
+            "SELECT id FROM cards WHERE spec = ?1 AND (spec <> '' OR title = ?2)
+             ORDER BY id LIMIT 1",
+            params![card.spec.as_str(), card.title.as_str()],
+        )
+        .await?;
+        // Kullanım bilgisi taşınmaz: birleştirme yalnız komutları ekler.
+        let detail = card.detail();
+        if existing == 0 {
+            let fresh = SavedCommand {
+                use_count: 0,
+                last_used: 0,
+                state: String::new(),
+                ..detail.card
+            };
+            insert_card(conn, &fresh, &detail.templates).await?;
+            added += detail.templates.len();
+            continue;
+        }
+        for template in &detail.templates {
+            let known = scalar(
+                conn,
+                "SELECT COUNT(*) FROM templates WHERE card_id = ?1 AND command = ?2",
+                params![existing, template.command.as_str()],
+            )
+            .await?;
+            if known == 0 {
+                let order = next_order(conn, existing).await?;
+                insert_template(conn, existing, template, order).await?;
+                added += 1;
+            }
+        }
+    }
+    for name in &backup.categories {
+        conn.execute(
+            "INSERT OR IGNORE INTO categories (name, sort_order)
+             VALUES (?1, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM categories))",
+            params![name.as_str()],
+        )
+        .await?;
+    }
+    Ok(added)
+}
+
+async fn replace_commands(conn: &Connection, backup: &Backup) -> Result<()> {
+    for sql in [
+        "DELETE FROM card_runs",
+        "DELETE FROM templates",
+        "DELETE FROM cards",
+        "DELETE FROM specs",
+    ] {
+        conn.execute(sql, ()).await?;
+    }
+    for spec in &backup.specs {
+        conn.execute(
+            "INSERT OR REPLACE INTO specs (id, body) VALUES (?1, ?2)",
+            params![spec.id.as_str(), spec.to_json()],
+        )
+        .await?;
+    }
+    for card in &backup.cards {
+        let detail = card.detail();
+        let id = insert_card(conn, &detail.card, &detail.templates).await?;
+        for run in &detail.runs {
+            record_run(conn, id, run).await?;
+        }
+    }
+    set_categories(conn, &backup.categories).await
+}
+
+async fn replace_personal(conn: &Connection, personal: &Personal) -> Result<()> {
+    for sql in [
+        "DELETE FROM session_history",
+        "DELETE FROM session_terminals",
+        "DELETE FROM sessions",
+        "DELETE FROM history",
+        "DELETE FROM settings WHERE key <> 'schema'",
+    ] {
+        conn.execute(sql, ()).await?;
+    }
+    for (key, value) in personal.settings.iter().filter(|(key, _)| key != "schema") {
+        put_setting(conn, key, value).await?;
+    }
+    for row in &personal.sessions {
+        put_session(conn, row).await?;
+    }
+    for row in &personal.terminals {
+        put_terminal(conn, row).await?;
+    }
+    for entry in &personal.history {
+        conn.execute(
+            "INSERT OR REPLACE INTO history (command, last_used, use_count) VALUES (?1, ?2, ?3)",
+            params![entry.command.as_str(), entry.last_used, entry.use_count],
+        )
+        .await?;
+    }
+    for (session, entry) in &personal.session_history {
+        conn.execute(
+            "INSERT OR REPLACE INTO session_history (session_id, command, last_used, use_count)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                *session,
+                entry.command.as_str(),
+                entry.last_used,
+                entry.use_count
+            ],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn put_session(conn: &Connection, row: &SessionRow) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO sessions (id, name, position, layout)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![row.id, row.name.as_str(), row.position, row.layout.as_str()],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn put_terminal(conn: &Connection, row: &TerminalRow) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO session_terminals
+         (id, session_id, name, cwd, last_command, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            row.id,
+            row.session_id,
+            row.name.as_str(),
+            row.cwd.as_str(),
+            row.last_command.as_str(),
+            row.position
+        ],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Komutu genel geçmişe ve (varsa) oturum geçmişine yazar; sayaçları artırır.
+/// Gecikmeli yazmanın içinde çalışır, bu yüzden kendi işlemini açmaz.
+async fn record(conn: &Connection, session: Option<i64>, command: &str, time: i64) -> Result<()> {
+    let count = scalar(
+        conn,
+        "SELECT use_count FROM history WHERE command = ?1",
+        params![command],
+    )
+    .await?;
+    conn.execute(
+        "INSERT OR REPLACE INTO history (command, last_used, use_count)
+         VALUES (?1, ?2, ?3)",
+        params![command, time, count + 1],
+    )
+    .await?;
+    prune(conn, None).await?;
+    if let Some(session) = session {
+        let count = scalar(
+            conn,
+            "SELECT use_count FROM session_history WHERE session_id = ?1 AND command = ?2",
+            params![session, command],
+        )
+        .await?;
+        conn.execute(
+            "INSERT OR REPLACE INTO session_history (session_id, command, last_used, use_count)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![session, command, time, count + 1],
+        )
+        .await?;
+        prune(conn, Some(session)).await?;
+    }
+    Ok(())
+}
 /// Sınır aşılmışsa en eski kayıtları siler.
 async fn prune(conn: &Connection, session: Option<i64>) -> Result<()> {
     let limit = HISTORY_LIMIT as i64;
@@ -820,39 +1681,41 @@ async fn search_saved(
             vec![Value::from(format!(", {name}, "))],
         ),
     };
-    let total = scalar(conn, "SELECT COUNT(*) FROM commands", ()).await? as usize;
+    let total = scalar(conn, "SELECT COUNT(*) FROM cards", ()).await? as usize;
     let order = "ORDER BY use_count DESC, favorite DESC, last_used DESC, title";
-    let columns = "id, title, command, description, category, favorite, use_count, last_used";
+    let columns = "id, title, description, category, favorite, use_count, last_used, spec";
     let read = |row: &Row| -> turso::Result<Hit> {
         Ok(Hit {
             id: Some(row.get(0)?),
             title: row.get(1)?,
-            command: row.get(2)?,
-            description: row.get(3)?,
-            category: row.get(4)?,
-            favorite: row.get::<i64>(5)? != 0,
-            use_count: row.get(6)?,
-            last_used: row.get(7)?,
+            description: row.get(2)?,
+            category: row.get(3)?,
+            favorite: row.get::<i64>(4)? != 0,
+            use_count: row.get(5)?,
+            last_used: row.get(6)?,
+            spec: row.get(7)?,
             positions: Vec::new(),
+            ..Default::default()
         })
     };
 
     if query.is_empty() {
         let matching = scalar(
             conn,
-            format!("SELECT COUNT(*) FROM commands WHERE {clause}"),
+            format!("SELECT COUNT(*) FROM cards WHERE {clause}"),
             args.clone(),
         )
         .await? as usize;
         let mut hits = select(
             conn,
-            &format!("SELECT {columns} FROM commands WHERE {clause} {order} LIMIT {TOP_LIMIT}"),
+            &format!("SELECT {columns} FROM cards WHERE {clause} {order} LIMIT {TOP_LIMIT}"),
             args,
             read,
         )
         .await?;
+        fill_saved(conn, &mut hits).await?;
         for hit in &mut hits {
-            hit.positions = vec![Vec::new(); 4];
+            hit.positions = vec![Vec::new(); 5];
         }
         return Ok(SearchResult {
             hits,
@@ -861,16 +1724,17 @@ async fn search_saved(
         });
     }
 
-    let rows = select(
+    let mut rows = select(
         conn,
-        &format!("SELECT {columns} FROM commands WHERE {clause} {order}"),
+        &format!("SELECT {columns} FROM cards WHERE {clause} {order}"),
         args,
         read,
     )
     .await?;
+    let texts = fill_saved(conn, &mut rows).await?;
     let matches = fuzzy::search(
         query,
-        rows.iter().map(|h| {
+        rows.iter().zip(&texts).map(|(h, text)| {
             vec![
                 fuzzy::Field {
                     text: &h.title,
@@ -886,6 +1750,10 @@ async fn search_saved(
                 },
                 fuzzy::Field {
                     text: &h.description,
+                    weight: 1,
+                },
+                fuzzy::Field {
+                    text: text.as_str(),
                     weight: 1,
                 },
             ]
@@ -906,6 +1774,61 @@ async fn search_saved(
         matching,
         total,
     })
+}
+
+/// Kartların temsilî komutunu (son çalıştırılan, yoksa ilk şablon) ve son çalıştırılanını
+/// doldurur. Dönen metin her kart için arama alanıdır: şablonların başlık ve komutları
+/// ile tanımın etiketleri, her biri ayrı satırda.
+async fn fill_saved(conn: &Connection, hits: &mut [Hit]) -> Result<Vec<String>> {
+    let mut templates: HashMap<i64, Vec<(String, String)>> = HashMap::new();
+    let rows: Vec<(i64, String, String)> = select(
+        conn,
+        "SELECT card_id, title, command FROM templates ORDER BY card_id, sort_order, id",
+        (),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )
+    .await?;
+    for (card, title, command) in rows {
+        templates.entry(card).or_default().push((title, command));
+    }
+
+    let mut last_runs: HashMap<i64, String> = HashMap::new();
+    let runs: Vec<(i64, String)> = select(
+        conn,
+        "SELECT card_id, command FROM card_runs WHERE copied = 0 ORDER BY last_used DESC",
+        (),
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .await?;
+    for (card, command) in runs {
+        last_runs.entry(card).or_insert(command);
+    }
+
+    let tags = spec_tags(conn).await?;
+    let mut texts = Vec::with_capacity(hits.len());
+    for hit in hits.iter_mut() {
+        let id = hit.id.unwrap_or(0);
+        let own: &[(String, String)] = templates.get(&id).map(Vec::as_slice).unwrap_or(&[]);
+        let last_run = last_runs.get(&id).cloned();
+        hit.command = last_run
+            .clone()
+            .or_else(|| own.first().map(|(_, command)| command.clone()))
+            .unwrap_or_default();
+        hit.last_run = last_run;
+
+        let mut text = String::new();
+        for (title, command) in own {
+            text.push_str(title);
+            text.push('\n');
+            text.push_str(command);
+            text.push('\n');
+        }
+        if let Some(spec_tags) = tags.get(&hit.spec) {
+            text.push_str(&spec_tags.join("\n"));
+        }
+        texts.push(text);
+    }
+    Ok(texts)
 }
 
 async fn search_history(
@@ -951,6 +1874,7 @@ async fn search_history(
             category: row.get(6)?,
             favorite: row.get::<i64>(7)? != 0,
             positions: Vec::new(),
+            ..Default::default()
         })
     };
     // Kayıtlı karşılık en küçük kimlikli kayıttan alınır; böylece satır çoğalmaz.
@@ -959,7 +1883,7 @@ async fn search_history(
                 COALESCE(c.title, ''), COALESCE(c.description, ''),
                 COALESCE(c.category, ''), COALESCE(c.favorite, 0)
          FROM {from}
-         LEFT JOIN commands c ON c.id = (SELECT MIN(id) FROM commands WHERE command = h.command)
+         LEFT JOIN cards c ON c.id = (SELECT MIN(card_id) FROM templates t WHERE t.command = h.command)
          WHERE {clause} {order}"
     );
 
@@ -1052,133 +1976,365 @@ mod tests {
         }
     }
 
-    #[test]
-    fn persists_across_reopen_and_seeds_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("sub/test.db");
-        let (store, first) = open(&path);
-        let seeded = seed::commands().len();
-        assert_eq!(
-            search(&store, Scope::Saved(SavedFilter::All), "").total,
-            seeded
-        );
-        assert!(first.categories.len() > 1);
-        for command in seed::commands() {
-            store.send(Op::DeleteCommand(command.id));
-        }
-        let mine = SavedCommand {
-            id: 99,
-            title: "Işık".into(),
-            command: "echo 'it''s'; ls".into(),
-            description: "çok\nsatır".into(),
-            category: "Özel".into(),
-            favorite: true,
-            use_count: 3,
-            last_used: 42,
-        };
-        store.send(Op::PutCommand(mine.clone()));
-        store.send(Op::SetSetting("theme".into(), "a".into()));
-        store.send(Op::SetSetting("theme".into(), "b".into()));
-        drop(store);
-
-        let (store, second) = open(&path);
-        assert_eq!(second.categories, vec![("Özel".to_string(), 1)]);
-        assert!(second.settings.contains(&("theme".into(), "b".into())));
-        let all = search(&store, Scope::Saved(SavedFilter::All), "");
-        assert_eq!(all.total, 1);
-        assert_eq!(all.matching, 1);
-        assert_eq!(all.hits.len(), 1);
-        assert_eq!(all.hits[0].id, Some(99));
-        assert_eq!(all.hits[0].title, "Işık");
-        assert_eq!(all.hits[0].description, "çok\nsatır");
-        assert_eq!(all.hits[0].use_count, 3);
-        assert_eq!(all.hits[0].last_used, 42);
-        assert_eq!(
-            search(
-                &store,
-                Scope::Saved(SavedFilter::Category("Yok".into())),
-                ""
-            )
-            .matching,
-            0
-        );
-        assert_eq!(
-            search(&store, Scope::Saved(SavedFilter::Favorites), "").matching,
-            1
-        );
-        // Türkçe harfler: ı, ş ile i, s eşleşir.
-        assert_eq!(
-            search(&store, Scope::Saved(SavedFilter::All), "isik").hits[0].id,
-            Some(99)
-        );
-        assert_eq!(
-            search(&store, Scope::Saved(SavedFilter::All), "ışık").matching,
-            1
-        );
-
-        store.send(Op::ToggleFavorite(99));
-        store.send(Op::MarkUsed(99, 77));
-        let hit = search(&store, Scope::Saved(SavedFilter::All), "")
-            .hits
-            .remove(0);
-        assert!(!hit.favorite);
-        assert_eq!(hit.use_count, 4);
-        assert_eq!(hit.last_used, 77);
-    }
-
-    #[test]
-    fn command_is_found_under_each_of_its_tags() {
-        let dir = tempfile::tempdir().unwrap();
-        let (store, _) = open(&dir.path().join("test.db"));
-        store.send(Op::PutCommand(SavedCommand {
-            command: "x".into(),
-            category: " Bir,İki Üç ,, Bir".into(),
+    fn card(title: &str, category: &str) -> SavedCommand {
+        SavedCommand {
+            title: title.into(),
+            category: category.into(),
             ..Default::default()
-        }));
-        let count = |name: &str| {
-            let scope = Scope::Saved(SavedFilter::Category(name.into()));
-            search(&store, scope, "").matching
-        };
-        assert_eq!((count("Bir"), count("İki Üç")), (1, 1));
-        // Etiketin bir parçası eşleşmez.
-        assert_eq!(count("İki"), 0);
-        let categories = ask(&store, Op::Categories);
-        assert!(categories.contains(&("Bir".to_string(), 1)));
-        assert!(categories.contains(&("İki Üç".to_string(), 1)));
+        }
+    }
+
+    fn template(title: &str, command: &str) -> Template {
+        Template {
+            title: title.into(),
+            command: command.into(),
+            ..Default::default()
+        }
+    }
+
+    fn all_cards(store: &Store) -> SearchResult {
+        search(store, Scope::Saved(SavedFilter::All), "")
+    }
+
+    /// Tanım kimliğine bağlı kartın kimliği.
+    fn card_of_spec(store: &Store, spec: &str) -> i64 {
+        search(store, Scope::Saved(SavedFilter::All), spec)
+            .hits
+            .iter()
+            .find(|hit| hit.spec == spec)
+            .and_then(|hit| hit.id)
+            .unwrap()
+    }
+
+    fn put_card(store: &Store, card: SavedCommand, templates: Vec<Template>) -> i64 {
+        ask(store, |tx| Op::PutCard(card, templates, tx))
+    }
+
+    fn detail(store: &Store, id: i64) -> CardDetail {
+        ask(store, |tx| Op::LoadCard(id, tx)).unwrap()
     }
 
     #[test]
-    fn upgrade_from_v2_retags_without_duplicates() {
+    fn seeds_builtin_cards_once() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("test.db");
-        let (store, _) = open(&path);
-        let seeded = seed::commands();
-        let find = |text: &str| seeded.iter().find(|c| c.command == text).unwrap().clone();
-        // Eski tek etiketli kayıt, etiketi kullanıcıca değiştirilmiş kayıt.
-        let mut old = find("echo $?");
-        let current = old.category.clone();
-        old.category = "Temel".into();
-        let mut mine = find("journalctl -f");
-        mine.category = "Benim".into();
-        store.send(Op::PutCommand(old.clone()));
-        store.send(Op::PutCommand(mine.clone()));
-        store.send(Op::SetSetting("schema".into(), "2".into()));
+        let path = dir.path().join("commands.db");
+        let (store, snapshot) = open(&path);
+        // Dil süreç genelindedir, başka bir test o sırada değiştirebilir.
+        let archive = ["tr", "en"].map(|lang| seed::tag("Arşiv", lang));
+        assert!(
+            archive
+                .iter()
+                .any(|name| snapshot.category_names.contains(name))
+        );
+        let seeded = seed::cards("en").len();
+        assert_eq!(all_cards(&store).total, seeded);
+        let tar = card_of_spec(&store, "tar");
+        let tar_detail = detail(&store, tar);
+        assert_eq!(tar_detail.templates.len(), 7);
+        assert!(tar_detail.runs.is_empty());
+        assert_eq!(tar_detail.card.command, tar_detail.templates[0].command);
         drop(store);
 
         let (store, _) = open(&path);
-        let result = search(&store, Scope::Saved(SavedFilter::All), "");
-        assert_eq!(result.total, seeded.len());
-        let category = |text: &str| {
-            let hits = search(&store, Scope::Saved(SavedFilter::All), text).hits;
-            hits.into_iter()
-                .find(|h| h.command == text)
-                .unwrap()
-                .category
-        };
-        assert_eq!(category("echo $?"), current);
-        assert_eq!(category("journalctl -f"), "Benim");
+        assert_eq!(all_cards(&store).total, seeded);
+        assert_eq!(detail(&store, tar).templates.len(), 7);
     }
 
+    /// Sürüm 5'te yalnız tar ve echo vardı.
+    #[test]
+    fn upgrade_adds_seeds_once_in_the_chosen_language_and_keeps_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("commands.db");
+        let (store, _) = open(&path);
+        for hit in seed::cards("en").iter().map(|(card, _)| &card.title) {
+            let found = search(&store, Scope::Saved(SavedFilter::All), hit);
+            for card in found.hits.iter().filter(|card| card.title == *hit) {
+                if card.spec != "echo" {
+                    ask(&store, |tx| Op::DeleteCard(card.id.unwrap(), tx));
+                }
+            }
+        }
+        let echo = card_of_spec(&store, "echo");
+        for old in detail(&store, echo).templates {
+            store.send(Op::DeleteTemplate(old.id));
+        }
+        let own = Template {
+            card_id: echo,
+            ..template("benim", "echo benim")
+        };
+        ask(&store, |tx| Op::PutTemplate(own, tx));
+        store.send(Op::SetSetting("language".into(), "tr".into()));
+        store.send(Op::SetSetting("schema".into(), "5".into()));
+        drop(store);
+
+        let (store, snapshot) = open(&path);
+        assert!(dir.path().join("commands.db.v5.bak").exists());
+        assert_eq!(all_cards(&store).total, seed::cards("tr").len());
+        assert!(snapshot.category_names.contains(&"Arşiv".to_string()));
+        let titles: Vec<String> = detail(&store, echo)
+            .templates
+            .into_iter()
+            .map(|template| template.title)
+            .collect();
+        assert_eq!(titles[0], "benim");
+        assert!(titles.contains(&"Dosyaya satır ekle".to_string()));
+        // Tanımın kendi kalıpları, kullanıcı sildiyse geri gelmez.
+        assert!(!titles.contains(&"Metin yazdır".to_string()));
+        drop(store);
+
+        let (store, _) = open(&path);
+        assert_eq!(all_cards(&store).total, seed::cards("tr").len());
+        assert_eq!(detail(&store, echo).templates.len(), titles.len());
+    }
+
+    #[test]
+    fn order_state_and_search_survive_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("commands.db");
+        let (store, _) = open(&path);
+        let id = put_card(
+            &store,
+            SavedCommand {
+                title: "Deneme".into(),
+                category: "A, B".into(),
+                ..Default::default()
+            },
+            vec![
+                template("bir", "echo bir"),
+                template("iki", "echo iki"),
+                template("üç", "echo uclu-benzersiz"),
+            ],
+        );
+        let ids: Vec<i64> = detail(&store, id).templates.iter().map(|t| t.id).collect();
+        store.send(Op::OrderTemplates(vec![ids[2], ids[0], ids[1]]));
+        store.send(Op::PutState(id, "{\"sudo\":true}".into()));
+        store.send(Op::SetCategories(vec!["A".into(), "B".into()]));
+        // Gecikmeli yazma, aynı bağlantıdan yapılan okumada hemen görünür.
+        assert_eq!(detail(&store, id).templates[0].title, "üç");
+        assert!(
+            search(&store, Scope::Saved(SavedFilter::All), "uclu")
+                .hits
+                .iter()
+                .any(|hit| hit.title == "Deneme")
+        );
+        drop(store);
+
+        let (store, snapshot) = open(&path);
+        let after = detail(&store, id);
+        let titles: Vec<&str> = after.templates.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["üç", "bir", "iki"]);
+        assert_eq!(after.card.state, "{\"sudo\":true}");
+        assert!(snapshot.categories.contains(&("A".to_string(), 1)));
+        assert_eq!(snapshot.category_names, ["A", "B"]);
+    }
+
+    #[test]
+    fn new_template_goes_on_top_and_updates_keep_order() {
+        let (store, _) = Store::open(None, async_channel::unbounded().0).unwrap();
+        let id = put_card(&store, card("Kart", ""), vec![template("bir", "echo 1")]);
+        let top = ask(&store, |tx| {
+            Op::PutTemplate(
+                Template {
+                    card_id: id,
+                    ..template("yeni", "echo yeni")
+                },
+                tx,
+            )
+        });
+        let found = detail(&store, id);
+        assert_eq!(found.templates.len(), 2);
+        assert_eq!(found.templates[0].id, top);
+        let same = ask(&store, |tx| {
+            Op::PutTemplate(
+                Template {
+                    id: top,
+                    card_id: id,
+                    ..template("değişti", "echo d")
+                },
+                tx,
+            )
+        });
+        assert_eq!(same, top);
+        let found = detail(&store, id);
+        assert_eq!(found.templates[0].title, "değişti");
+        assert_eq!(found.templates[0].id, top);
+    }
+
+    #[test]
+    fn runs_are_unique_and_capped() {
+        let (store, _) = Store::open(None, async_channel::unbounded().0).unwrap();
+        let id = put_card(&store, card("Kart", ""), vec![template("t", "echo t")]);
+        for n in 0..12 {
+            store.send(Op::RecordRun(
+                id,
+                CardRun {
+                    command: format!("komut {n}"),
+                    last_used: n,
+                    ..Default::default()
+                },
+            ));
+        }
+        store.send(Op::RecordRun(
+            id,
+            CardRun {
+                command: "komut 5".into(),
+                last_used: 100,
+                copied: true,
+                ..Default::default()
+            },
+        ));
+        let found = detail(&store, id);
+        assert_eq!(found.runs.len(), RUN_LIMIT);
+        // Kopya, çalıştırılmış "komut 5" kaydını değiştirmez.
+        assert_eq!(found.runs[0].command, "komut 11");
+        let five: Vec<_> = found
+            .runs
+            .iter()
+            .filter(|r| r.command == "komut 5")
+            .collect();
+        assert_eq!(five.len(), 1);
+        assert!(!five[0].copied);
+        assert!(!found.runs.iter().any(|r| r.command == "komut 0"));
+        // Temsilî komut: son çalıştırılan (kopyalanmayan) komut.
+        assert_eq!(found.card.command, "komut 11");
+    }
+
+    #[test]
+    fn copy_keeps_last_run_visible() {
+        let (store, _) = Store::open(None, async_channel::unbounded().0).unwrap();
+        let id = put_card(&store, card("Kart", ""), vec![template("t", "echo t")]);
+        let run = |command: &str, last_used: i64, copied: bool| CardRun {
+            command: command.into(),
+            last_used,
+            copied,
+            ..Default::default()
+        };
+        store.send(Op::RecordRun(id, run("calistir", 1, false)));
+        store.send(Op::RecordRun(id, run("calistir", 2, true)));
+        // Limit dışında kalacak kadar çok farklı kopya.
+        for n in 0..12 {
+            store.send(Op::RecordRun(id, run(&format!("kopya {n}"), 10 + n, true)));
+        }
+        let found = search(&store, Scope::Saved(SavedFilter::All), "");
+        let hit = found.hits.iter().find(|h| h.id == Some(id)).unwrap();
+        assert_eq!(hit.last_run.as_deref(), Some("calistir"));
+        let loaded = detail(&store, id);
+        assert_eq!(loaded.card.command, "calistir");
+        assert_eq!(loaded.runs.len(), RUN_LIMIT);
+    }
+
+    #[test]
+    fn deferred_writes_are_visible_at_once_and_durable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("commands.db");
+        let (store, _) = open(&path);
+        let tar = card_of_spec(&store, "tar");
+        store.send(Op::Record {
+            session: None,
+            command: "ls -la".into(),
+            time: 5,
+        });
+        store.send(Op::MarkUsed(tar, 7));
+        assert_eq!(
+            search(&store, history_scope(None), "").hits[0].command,
+            "ls -la"
+        );
+        assert_eq!(detail(&store, tar).card.use_count, 1);
+        drop(store);
+
+        let (store, _) = open(&path);
+        assert_eq!(search(&store, history_scope(None), "").total, 1);
+        assert_eq!(detail(&store, tar).card.use_count, 1);
+        assert_eq!(detail(&store, tar).card.last_used, 7);
+    }
+
+    #[test]
+    fn migrates_v4_with_backup_and_keeps_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("commands.db");
+        block_on(async {
+            let db = turso::Builder::new_local(path.to_str().unwrap())
+                .build()
+                .await
+                .unwrap();
+            let conn = db.connect().unwrap();
+            for sql in [
+                "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+                "CREATE TABLE commands (id INTEGER PRIMARY KEY, title TEXT NOT NULL, command TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL, favorite INTEGER NOT NULL, use_count INTEGER NOT NULL, last_used INTEGER NOT NULL)",
+                "CREATE TABLE history (command TEXT PRIMARY KEY, last_used INTEGER NOT NULL, use_count INTEGER NOT NULL)",
+                "CREATE TABLE sessions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, layout TEXT NOT NULL)",
+                "INSERT INTO settings (key, value) VALUES ('schema', '4')",
+                "INSERT INTO settings (key, value) VALUES ('tema', 'koyu')",
+                "INSERT INTO commands (id, title, command, description, category, favorite, use_count, last_used) VALUES (1, 'Eski', 'echo eski', '', 'Eski', 1, 2, 3)",
+                "INSERT INTO history (command, last_used, use_count) VALUES ('ls', 10, 2)",
+                "INSERT INTO sessions (id, name, position, layout) VALUES (1, 'Oturum', 0, '')",
+            ] {
+                conn.execute(sql, ()).await.unwrap();
+            }
+        });
+
+        let (store, snapshot) = open(&path);
+        assert!(dir.path().join("commands.db.v4.bak").exists());
+        assert!(snapshot.settings.contains(&("tema".into(), "koyu".into())));
+        assert!(
+            snapshot
+                .settings
+                .contains(&("schema".into(), seed::VERSION.to_string()))
+        );
+        assert_eq!(snapshot.sessions.len(), 1);
+        assert_eq!(
+            search(&store, history_scope(None), "").hits[0].command,
+            "ls"
+        );
+        // Eski komutlar taşınmaz; yalnız hazır kartlar kalır.
+        let all = all_cards(&store);
+        assert_eq!(all.total, seed::cards("en").len());
+        assert!(all.hits.iter().all(|hit| hit.title != "Eski"));
+    }
+
+    #[test]
+    fn deleted_card_can_be_restored_with_its_templates_and_runs() {
+        let (store, _) = Store::open(None, async_channel::unbounded().0).unwrap();
+        let id = put_card(
+            &store,
+            card("Silinecek", "Geçici"),
+            vec![template("a", "echo a"), template("b", "echo b")],
+        );
+        store.send(Op::RecordRun(
+            id,
+            CardRun {
+                command: "echo b".into(),
+                last_used: 1,
+                ..Default::default()
+            },
+        ));
+        let before = detail(&store, id);
+        let deleted = ask(&store, |tx| Op::DeleteCard(id, tx));
+        assert_eq!(deleted, before);
+        assert!(ask(&store, |tx| Op::LoadCard(id, tx)).is_none());
+        assert_eq!(all_cards(&store).total, seed::cards("en").len());
+        store.send(Op::RestoreCard(deleted));
+        assert_eq!(detail(&store, id), before);
+    }
+
+    #[test]
+    fn stored_specs_survive_reopen_and_broken_ones_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("commands.db");
+        let (store, _) = open(&path);
+        let own = CommandSpec {
+            id: "ozel".into(),
+            program: "ozel-komut".into(),
+            ..Default::default()
+        };
+        store.send(Op::PutSpec("ozel".into(), own.to_json()));
+        store.send(Op::PutSpec("bozuk".into(), "{".into()));
+        drop(store);
+
+        let (_, snapshot) = open(&path);
+        assert!(snapshot.specs.iter().any(|spec| spec.id == "ozel"));
+        assert!(!snapshot.specs.iter().any(|spec| spec.id == "bozuk"));
+    }
     #[test]
     fn history_is_unique_ordered_and_capped() {
         let dir = tempfile::tempdir().unwrap();
@@ -1313,6 +2469,130 @@ mod tests {
         assert_eq!(search(&store, history_scope(None), "").total, 1);
     }
 
+    fn export(store: &Store, everything: bool) -> Backup {
+        ask(store, |tx| Op::Export(everything, tx)).unwrap()
+    }
+
+    fn restore(store: &Store, backup: &Backup, mode: RestoreMode) -> Result<Restored> {
+        ask(store, |tx| Op::Restore(Box::new(backup.clone()), mode, tx))
+    }
+
+    /// Kullanımı, oturumu ve geçmişi olan bir veritabanı.
+    fn used_store(path: &Path) -> Store {
+        let (store, _) = open(path);
+        let id = put_card(&store, card("benim", "Özel"), vec![template("a", "echo a")]);
+        let run = CardRun {
+            command: "echo gizli".into(),
+            last_used: 5,
+            ..Default::default()
+        };
+        store.send(Op::RecordRun(id, run));
+        store.send(Op::MarkUsed(id, 5));
+        store.send(Op::PutSession(SessionRow {
+            id: 7,
+            name: "iş".into(),
+            ..Default::default()
+        }));
+        store.send(Op::PutTerminal(TerminalRow {
+            id: 9,
+            session_id: 7,
+            cwd: "/tmp".into(),
+            ..Default::default()
+        }));
+        store.send(Op::Record {
+            session: Some(7),
+            command: "echo gizli".into(),
+            time: 5,
+        });
+        store.send(Op::SetSetting("theme".into(), "Ayu Dark".into()));
+        store
+    }
+
+    #[test]
+    fn full_backup_round_trips_and_stops_later_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = used_store(&dir.path().join("a.db"));
+        let file = dir.path().join("yedek.json");
+        export(&source, true).write(&file).unwrap();
+        let backup = Backup::read(&file).unwrap();
+        assert_eq!(backup, export(&source, true));
+
+        let path = dir.path().join("b.db");
+        let (store, _) = open(&path);
+        put_card(&store, card("eski", "x"), vec![template("e", "echo eski")]);
+        let before = export(&store, true);
+        let safety = dir.path().join("onceki.json");
+        restore(&store, &backup, RestoreMode::Replace(safety.clone())).unwrap();
+        assert_eq!(Backup::read(&safety).unwrap(), before);
+        // Ekrandaki eski oturumun geç kalan yazması yok sayılır.
+        store.send(Op::DeleteSession(7));
+        drop(store);
+
+        let (store, snapshot) = open(&path);
+        assert_eq!(snapshot.sessions.len(), 1);
+        assert_eq!(export(&store, true), backup);
+    }
+
+    #[test]
+    fn commands_backup_has_no_personal_data_and_keeps_sessions_when_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = used_store(&dir.path().join("a.db"));
+        let file = dir.path().join("komutlar.json");
+        let backup = export(&store, false);
+        backup.write(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("echo a") && !text.contains("gizli") && !text.contains("/tmp"));
+
+        put_card(&store, card("yeni", "x"), vec![template("y", "echo y")]);
+        let mode = RestoreMode::Replace(dir.path().join("onceki.json"));
+        let restored = restore(&store, &backup, mode).unwrap();
+        assert_eq!(restored.snapshot.sessions.len(), 1);
+        assert_eq!(all_cards(&store).total, backup.cards.len());
+        // Kuyruk açık kalır; geçmiş durur.
+        assert_eq!(export(&store, true).personal.unwrap().history.len(), 1);
+    }
+
+    #[test]
+    fn merge_adds_only_what_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _) = open(&dir.path().join("a.db"));
+        let id = put_card(&store, card("benim", "Özel"), vec![template("a", "echo a")]);
+        let backup = export(&store, false);
+        let total = all_cards(&store).total;
+        assert_eq!(
+            restore(&store, &backup, RestoreMode::Merge).unwrap().added,
+            0
+        );
+
+        let tar = card_of_spec(&store, "tar");
+        ask(&store, |tx| Op::DeleteCard(tar, tx));
+        let mine = detail(&store, id).templates[0].clone();
+        let edited = Template {
+            command: "echo b".into(),
+            ..mine
+        };
+        ask(&store, |tx| Op::PutTemplate(edited, tx));
+        let restored = restore(&store, &backup, RestoreMode::Merge).unwrap();
+        assert_eq!(restored.added, 7 + 1);
+        assert_eq!(all_cards(&store).total, total);
+        let commands: Vec<String> = detail(&store, id)
+            .templates
+            .into_iter()
+            .map(|template| template.command)
+            .collect();
+        assert_eq!(commands, ["echo b", "echo a"]);
+    }
+
+    #[test]
+    fn replace_needs_a_safety_copy_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _) = open(&dir.path().join("a.db"));
+        let total = all_cards(&store).total;
+        let nowhere = RestoreMode::Replace(dir.path().join("yok/onceki.json"));
+        assert!(restore(&store, &Backup::default(), nowhere).is_err());
+        assert_eq!(all_cards(&store).total, total);
+    }
+
     #[test]
     fn copies_old_records_with_side_files() {
         let root = tempfile::tempdir().unwrap();
@@ -1326,48 +2606,5 @@ mod tests {
         assert_eq!(std::fs::read_dir(&new).unwrap().count(), 2);
         assert!(old.join("commands.db").exists());
         assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
-    }
-
-    #[test]
-    fn keeps_data_from_old_schema() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("old.db");
-        block_on(async {
-            let db = turso::Builder::new_local(path.to_str().unwrap())
-                .build()
-                .await
-                .unwrap();
-            let conn = db.connect().unwrap();
-            for sql in [
-                "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-                "CREATE TABLE commands (id INTEGER PRIMARY KEY, title TEXT NOT NULL, command TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL, favorite INTEGER NOT NULL, use_count INTEGER NOT NULL, last_used INTEGER NOT NULL)",
-                "CREATE TABLE history (command TEXT PRIMARY KEY, last_used INTEGER NOT NULL, use_count INTEGER NOT NULL)",
-                "INSERT INTO settings (key, value) VALUES ('schema', '1')",
-                "INSERT INTO commands (id, title, command, description, category, favorite, use_count, last_used) VALUES (1, 'Eski', 'echo eski', '', 'Eski', 1, 2, 3)",
-                "INSERT INTO history (command, last_used, use_count) VALUES ('ls', 10, 2)",
-            ] {
-                conn.execute(sql, ()).await.unwrap();
-            }
-        });
-
-        let (store, snapshot) = open(&path);
-        assert!(snapshot.categories.contains(&("Eski".to_string(), 1)));
-        // Yeni sürümün hazır komutları eklenir, eskiden silinenler dönmez.
-        let added = seed::added_after(1).len();
-        let all = search(&store, Scope::Saved(SavedFilter::All), "");
-        assert_eq!(all.total, 1 + added);
-        assert!(
-            snapshot
-                .settings
-                .contains(&("schema".into(), seed::VERSION.to_string()))
-        );
-        assert_eq!(
-            search(&store, Scope::Saved(SavedFilter::All), "").hits[0].title,
-            "Eski"
-        );
-        assert_eq!(
-            search(&store, history_scope(None), "").hits[0].command,
-            "ls"
-        );
     }
 }

@@ -1,0 +1,210 @@
+{
+  "id": "rm",
+  "program": "rm",
+  "name": "rm",
+  "help": {
+    "tr": "Dosya ya da klasörleri kalıcı olarak siler.",
+    "en": "Permanently deletes files or folders."
+  },
+  "tags": [
+    "rm",
+    "sil",
+    "dosya",
+    "klasör",
+    "silme",
+    "delete",
+    "remove",
+    "file",
+    "folder"
+  ],
+  "category": "Temel",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "onay",
+      "label": {
+        "tr": "Onay",
+        "en": "Confirmation"
+      },
+      "select": "one"
+    },
+    {
+      "id": "kapsam",
+      "label": {
+        "tr": "Kapsam",
+        "en": "Scope"
+      }
+    },
+    {
+      "id": "yollar",
+      "label": {
+        "tr": "Silinecek",
+        "en": "Target"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "recursive",
+      "group": "kapsam",
+      "short": "-r",
+      "place": "cluster",
+      "label": {
+        "tr": "Klasörler",
+        "en": "Folders"
+      },
+      "help": {
+        "tr": "Klasörü içindekilerle birlikte siler.",
+        "en": "Deletes a folder together with its contents."
+      }
+    },
+    {
+      "id": "interactive",
+      "group": "onay",
+      "short": "-i",
+      "place": "cluster",
+      "label": {
+        "tr": "Onay sor",
+        "en": "Ask first"
+      },
+      "help": {
+        "tr": "Her öğe için onay sorar.",
+        "en": "Asks for confirmation for each item."
+      }
+    },
+    {
+      "id": "force",
+      "group": "onay",
+      "short": "-f",
+      "place": "cluster",
+      "label": {
+        "tr": "Sormadan sil",
+        "en": "Force"
+      },
+      "help": {
+        "tr": "Onay sormaz ve var olmayan dosyaları hata saymaz.",
+        "en": "Does not ask, and ignores files that do not exist."
+      }
+    },
+    {
+      "id": "dir",
+      "group": "kapsam",
+      "short": "-d",
+      "place": "cluster",
+      "label": {
+        "tr": "Boş klasörler",
+        "en": "Empty folders"
+      },
+      "help": {
+        "tr": "Boş klasörleri siler.",
+        "en": "Deletes empty folders."
+      }
+    },
+    {
+      "id": "verbose",
+      "group": "kapsam",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntı",
+        "en": "Verbose"
+      },
+      "help": {
+        "tr": "Silinen her öğeyi yazar.",
+        "en": "Prints every deleted item."
+      }
+    },
+    {
+      "id": "target",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{dosya}}",
+      "label": {
+        "tr": "Silinecek yol",
+        "en": "Path to delete"
+      },
+      "help": {
+        "tr": "Silinecek dosya ya da klasör.",
+        "en": "File or folder to delete."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "unless": [
+        "interactive"
+      ],
+      "text": {
+        "tr": "Çöp kutusuna gitmez; silinen dosya geri alınamaz.",
+        "en": "Nothing goes to the trash; deleted files cannot be restored."
+      }
+    },
+    {
+      "when": [
+        "force"
+      ],
+      "text": {
+        "tr": "-f onay sormaz ve hataları gizler; yanlış yolda kalıcı kayıp olur.",
+        "en": "-f does not ask and hides errors; a wrong path means permanent loss."
+      }
+    },
+    {
+      "when": [
+        "recursive"
+      ],
+      "text": {
+        "tr": "-r klasörü içindekilerle siler; yolu çalıştırmadan önce kontrol et.",
+        "en": "-r deletes the folder with everything inside; check the path before running."
+      }
+    },
+    {
+      "when": [
+        "sudo"
+      ],
+      "text": {
+        "tr": "sudo ile sistem dosyaları da silinebilir; yolu iki kez kontrol et.",
+        "en": "With sudo, system files can be deleted too; check the path twice."
+      }
+    }
+  ],
+  "defaults": [
+    "interactive",
+    "target"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Dosya sil",
+        "en": "Delete file"
+      },
+      "help": {
+        "tr": "Dosyayı onay sorarak siler. Çöp kutusuna gitmez, geri alınamaz.\n\ndosya: silinecek dosya",
+        "en": "Deletes a file after asking for confirmation. It does not go to the trash and cannot be undone."
+      },
+      "select": [
+        "interactive",
+        "target"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Klasörü tümüyle sil",
+        "en": "Delete folder entirely"
+      },
+      "help": {
+        "tr": "Klasörü içindekilerle birlikte, sormadan siler.\n\nDikkat: geri dönüşü yoktur. Çalıştırmadan önce yolu kontrol et.",
+        "en": "Deletes a folder with all its contents, without asking."
+      },
+      "select": [
+        "recursive",
+        "force",
+        "target"
+      ],
+      "values": {
+        "dosya": "{{klasör}}"
+      }
+    }
+  ]
+}

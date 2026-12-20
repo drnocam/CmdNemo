@@ -1,0 +1,179 @@
+{
+  "id": "wc",
+  "program": "wc",
+  "name": "wc",
+  "help": {
+    "tr": "Dosyadaki satır, kelime, karakter ya da bayt sayısını yazar.",
+    "en": "Counts lines, words, characters or bytes in a file."
+  },
+  "tags": [
+    "wc",
+    "say",
+    "satır",
+    "kelime",
+    "sayım",
+    "dosya",
+    "count",
+    "lines",
+    "words",
+    "characters"
+  ],
+  "category": "Dosya",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "sayim",
+      "label": {
+        "tr": "Sayılacaklar",
+        "en": "Count"
+      }
+    },
+    {
+      "id": "birim",
+      "label": {
+        "tr": "Birim",
+        "en": "Unit"
+      },
+      "select": "one"
+    },
+    {
+      "id": "dosya",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "lines",
+      "group": "sayim",
+      "short": "-l",
+      "place": "cluster",
+      "label": {
+        "tr": "Satır",
+        "en": "Lines"
+      },
+      "help": {
+        "tr": "Satır sayısını yazar.",
+        "en": "Prints the number of lines."
+      }
+    },
+    {
+      "id": "words",
+      "group": "sayim",
+      "short": "-w",
+      "place": "cluster",
+      "label": {
+        "tr": "Kelime",
+        "en": "Words"
+      },
+      "help": {
+        "tr": "Kelime sayısını yazar.",
+        "en": "Prints the number of words."
+      }
+    },
+    {
+      "id": "max_line",
+      "group": "sayim",
+      "short": "-L",
+      "place": "cluster",
+      "label": {
+        "tr": "En uzun satır",
+        "en": "Longest line"
+      },
+      "help": {
+        "tr": "En uzun satırın karakter sayısını yazar.",
+        "en": "Prints the length of the longest line."
+      }
+    },
+    {
+      "id": "chars",
+      "group": "birim",
+      "short": "-m",
+      "place": "cluster",
+      "label": {
+        "tr": "Karakter",
+        "en": "Characters"
+      },
+      "help": {
+        "tr": "Karakter sayısını yazar; çok baytlı karakterleri doğru sayar.",
+        "en": "Prints the number of characters, counting multi-byte characters correctly."
+      }
+    },
+    {
+      "id": "bytes",
+      "group": "birim",
+      "short": "-c",
+      "place": "cluster",
+      "label": {
+        "tr": "Bayt",
+        "en": "Bytes"
+      },
+      "help": {
+        "tr": "Bayt sayısını yazar.",
+        "en": "Prints the number of bytes."
+      }
+    },
+    {
+      "id": "file",
+      "group": "dosya",
+      "place": "tail",
+      "arg": "{{dosya}}",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      },
+      "help": {
+        "tr": "Sayılacak dosya.",
+        "en": "File to count."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "unless": [
+        "file"
+      ],
+      "text": {
+        "tr": "Dosya verilmezse standart girdiden sayar.",
+        "en": "Without a file it counts standard input."
+      }
+    }
+  ],
+  "defaults": [
+    "lines",
+    "file"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Satır say",
+        "en": "Count lines"
+      },
+      "help": {
+        "tr": "Dosyadaki satır sayısını yazar.",
+        "en": "Prints the number of lines in the file."
+      },
+      "select": [
+        "lines",
+        "file"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Kelime say",
+        "en": "Count words"
+      },
+      "help": {
+        "tr": "Dosyadaki kelime sayısını yazar.",
+        "en": "Prints the number of words in the file."
+      },
+      "select": [
+        "words",
+        "file"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+{
+  "id": "cp",
+  "program": "cp",
+  "name": "cp",
+  "help": {
+    "tr": "Dosya ya da klasörleri başka bir yere kopyalar.",
+    "en": "Copies files or folders to another place."
+  },
+  "tags": [
+    "cp",
+    "kopyala",
+    "dosya",
+    "klasör",
+    "yedek",
+    "copy",
+    "file",
+    "folder",
+    "backup"
+  ],
+  "category": "Temel",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "secim",
+      "label": {
+        "tr": "Seçim",
+        "en": "Options"
+      }
+    },
+    {
+      "id": "uzerine",
+      "label": {
+        "tr": "Üzerine yazma",
+        "en": "Overwrite"
+      },
+      "select": "one"
+    },
+    {
+      "id": "yollar",
+      "label": {
+        "tr": "Yollar",
+        "en": "Paths"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "recursive",
+      "group": "secim",
+      "short": "-r",
+      "place": "cluster",
+      "label": {
+        "tr": "Klasörler",
+        "en": "Folders"
+      },
+      "help": {
+        "tr": "Klasörü içindekilerle birlikte kopyalar.",
+        "en": "Copies a folder with its contents."
+      }
+    },
+    {
+      "id": "archive",
+      "group": "secim",
+      "short": "-a",
+      "place": "cluster",
+      "label": {
+        "tr": "Tüm özellikler",
+        "en": "Keep everything"
+      },
+      "help": {
+        "tr": "İzin, sahip, zaman ve bağlantıları korur; yinelemeli çalışır.",
+        "en": "Keeps permissions, owner, times and links; works recursively."
+      }
+    },
+    {
+      "id": "symlink",
+      "group": "secim",
+      "short": "-s",
+      "place": "cluster",
+      "label": {
+        "tr": "Kısayol oluştur",
+        "en": "Make symlink"
+      },
+      "help": {
+        "tr": "Kopya yerine simgesel bağlantı oluşturur.",
+        "en": "Creates symbolic links instead of copies."
+      }
+    },
+    {
+      "id": "verbose",
+      "group": "secim",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntı",
+        "en": "Verbose"
+      },
+      "help": {
+        "tr": "Kopyalanan her dosyayı yazar.",
+        "en": "Prints every copied file."
+      }
+    },
+    {
+      "id": "interactive",
+      "group": "uzerine",
+      "short": "-i",
+      "place": "cluster",
+      "label": {
+        "tr": "Sor",
+        "en": "Ask first"
+      },
+      "help": {
+        "tr": "Üzerine yazmadan önce sorar.",
+        "en": "Asks before overwriting."
+      }
+    },
+    {
+      "id": "no_clobber",
+      "group": "uzerine",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Üzerine yazma",
+        "en": "Do not overwrite"
+      },
+      "help": {
+        "tr": "Var olan dosyanın üzerine yazmaz.",
+        "en": "Never overwrites an existing file."
+      }
+    },
+    {
+      "id": "update",
+      "group": "uzerine",
+      "short": "-u",
+      "place": "cluster",
+      "label": {
+        "tr": "Yenileri kopyala",
+        "en": "Update only"
+      },
+      "help": {
+        "tr": "Yalnız kaynağı hedeften yeni olan dosyaları kopyalar.",
+        "en": "Copies only files whose source is newer than the destination."
+      }
+    },
+    {
+      "id": "source",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{kaynak}}",
+      "label": {
+        "tr": "Kaynak",
+        "en": "Source"
+      },
+      "help": {
+        "tr": "Kopyalanacak dosya ya da klasör.",
+        "en": "File or folder to copy."
+      }
+    },
+    {
+      "id": "target",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{hedef}}",
+      "label": {
+        "tr": "Hedef",
+        "en": "Destination"
+      },
+      "help": {
+        "tr": "Yeni dosya adı ya da klasör.",
+        "en": "New file name or folder."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "archive"
+      ],
+      "disable": [
+        "recursive"
+      ],
+      "reason": {
+        "tr": "-a zaten yinelemeli kopyalar.",
+        "en": "-a already copies recursively."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "unless": [
+        "recursive",
+        "archive"
+      ],
+      "text": {
+        "tr": "Klasör kopyalanacaksa -r ya da -a ekle; yoksa cp klasörü reddeder.",
+        "en": "To copy a folder add -r or -a; otherwise cp refuses it."
+      }
+    },
+    {
+      "when": [
+        "sudo"
+      ],
+      "text": {
+        "tr": "sudo ile kopyalanan dosyaların sahibi root olur.",
+        "en": "Files copied with sudo become owned by root."
+      },
+      "unless": [
+        "archive"
+      ]
+    }
+  ],
+  "defaults": [
+    "source",
+    "target"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Dosya kopyala",
+        "en": "Copy file"
+      },
+      "help": {
+        "tr": "Dosyayı kopyalar. Hedefte aynı adlı dosya varsa üzerine yazar; sorması için -i ekle.\n\nkaynak: kopyalanacak dosya\nhedef: yeni dosya adı ya da klasör",
+        "en": "Copies a file. An existing file with the same name is overwritten; add -i to be asked first."
+      },
+      "select": [
+        "source",
+        "target"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Klasörü içindekilerle kopyala",
+        "en": "Copy folder with contents"
+      },
+      "help": {
+        "tr": "Klasörü tüm içeriğiyle kopyalar. İzin ve zamanları da korumak için -r yerine -a kullan.\n\nkaynak: kopyalanacak klasör\nhedef: kopyanın yeri",
+        "en": "Copies a folder with all of its contents. To keep permissions and times too, use -a instead of -r."
+      },
+      "select": [
+        "recursive",
+        "source",
+        "target"
+      ]
+    }
+  ]
+}

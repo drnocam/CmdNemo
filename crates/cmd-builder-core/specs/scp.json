@@ -1,0 +1,190 @@
+{
+  "id": "scp",
+  "program": "scp",
+  "name": "scp",
+  "help": {
+    "tr": "Dosyaları ssh üzerinden bu bilgisayarla sunucu arasında kopyalar.",
+    "en": "Copies files between this computer and a server over ssh."
+  },
+  "tags": [
+    "scp",
+    "kopyala",
+    "uzak",
+    "ssh",
+    "sunucu",
+    "aktar",
+    "copy",
+    "remote",
+    "transfer",
+    "secure copy"
+  ],
+  "category": "Dosya",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "opts",
+      "label": {
+        "tr": "Seçenekler",
+        "en": "Options"
+      }
+    },
+    {
+      "id": "direction",
+      "label": {
+        "tr": "Yön",
+        "en": "Direction"
+      },
+      "select": "one",
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "recursive",
+      "group": "opts",
+      "short": "-r",
+      "place": "cluster",
+      "label": {
+        "tr": "Klasörler",
+        "en": "Folders"
+      },
+      "help": {
+        "tr": "Klasörleri içindekilerle birlikte kopyalar.",
+        "en": "Copies folders with their contents."
+      }
+    },
+    {
+      "id": "preserve",
+      "group": "opts",
+      "short": "-p",
+      "place": "cluster",
+      "label": {
+        "tr": "Zamanları koru",
+        "en": "Keep times"
+      },
+      "help": {
+        "tr": "Değişme ve erişim zamanını ile izinleri korur.",
+        "en": "Keeps modification and access times and permissions."
+      }
+    },
+    {
+      "id": "compress",
+      "group": "opts",
+      "short": "-C",
+      "place": "cluster",
+      "label": {
+        "tr": "Sıkıştır",
+        "en": "Compress"
+      },
+      "help": {
+        "tr": "Aktarımı sıkıştırır; yavaş ağlarda yararlıdır.",
+        "en": "Compresses the transfer; useful on slow networks."
+      }
+    },
+    {
+      "id": "port",
+      "group": "opts",
+      "short": "-P",
+      "arg": "{{port}}",
+      "place": "tail",
+      "label": {
+        "tr": "Port",
+        "en": "Port"
+      },
+      "help": {
+        "tr": "Sunucunun ssh portu. Varsayılan 22.",
+        "en": "The server's ssh port. Default is 22."
+      },
+      "note": {
+        "tr": "scp'de port büyük P ile verilir; küçük -p zamanları korur.",
+        "en": "scp takes the port as capital -P; lowercase -p keeps times."
+      }
+    },
+    {
+      "id": "identity",
+      "group": "opts",
+      "short": "-i",
+      "arg": "{{anahtar}}",
+      "place": "tail",
+      "label": {
+        "tr": "Özel anahtar",
+        "en": "Private key"
+      },
+      "help": {
+        "tr": "Parola yerine bu özel anahtar dosyasıyla giriş yapar.",
+        "en": "Logs in with this private key file instead of a password."
+      }
+    },
+    {
+      "id": "upload",
+      "group": "direction",
+      "place": "tail",
+      "arg": "{{kaynak}} {{kullanıcı}}@{{sunucu}}:{{hedef}}",
+      "label": {
+        "tr": "Sunucuya gönder",
+        "en": "Upload"
+      },
+      "help": {
+        "tr": "Yerel dosyayı sunucudaki hedefe kopyalar.",
+        "en": "Copies a local file to the target on the server."
+      }
+    },
+    {
+      "id": "download",
+      "group": "direction",
+      "place": "tail",
+      "arg": "{{kullanıcı}}@{{sunucu}}:{{kaynak}} {{hedef}}",
+      "label": {
+        "tr": "Sunucudan al",
+        "en": "Download"
+      },
+      "help": {
+        "tr": "Sunucudaki dosyayı bu bilgisayardaki hedefe kopyalar.",
+        "en": "Copies a file from the server to a local target."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "unless": [
+        "recursive"
+      ],
+      "text": {
+        "tr": "Klasör kopyalanacaksa -r ekle; yoksa scp klasörü reddeder.",
+        "en": "To copy a folder add -r; otherwise scp refuses it."
+      }
+    }
+  ],
+  "defaults": [
+    "upload"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Dosyayı uzak sunucuya kopyala",
+        "en": "Copy file to a remote server"
+      },
+      "help": {
+        "tr": "Yerel bir dosyayı ssh üzerinden sunucuya kopyalar.\n\nkaynak: kopyalanacak yerel dosya\nkullanıcı: sunucudaki hesap adı\nsunucu: sunucunun adresi veya IP'si\nhedef: sunucudaki hedef klasör ya da dosya yolu",
+        "en": "Copies a local file to the server over ssh."
+      },
+      "select": [
+        "upload"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Sunucudan dosya al",
+        "en": "Get file from server"
+      },
+      "help": {
+        "tr": "Uzak sunucudaki dosyayı ssh üzerinden bilgisayarına kopyalar. Klasör için -r ekle.\n\nkaynak: sunucudaki dosya\nhedef: yerel klasör, örneğin .",
+        "en": "Copies a file from the server to this computer over ssh."
+      },
+      "select": [
+        "download"
+      ]
+    }
+  ]
+}

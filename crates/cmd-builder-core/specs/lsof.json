@@ -1,0 +1,210 @@
+{
+  "id": "lsof",
+  "program": "lsof",
+  "name": "lsof",
+  "help": {
+    "tr": "Açık dosyaları, bağlantıları ve bunları kullanan işlemleri listeler.",
+    "en": "Lists open files, connections and the processes using them."
+  },
+  "tags": [
+    "lsof",
+    "açık dosya",
+    "işlem",
+    "port",
+    "süreç",
+    "ağ",
+    "open files",
+    "process",
+    "port",
+    "network"
+  ],
+  "category": "Süreç",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "hedef",
+      "label": {
+        "tr": "Hedef",
+        "en": "Target"
+      }
+    },
+    {
+      "id": "cikti",
+      "label": {
+        "tr": "Çıktı",
+        "en": "Output"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "internet",
+      "group": "hedef",
+      "short": "-i",
+      "arg": ":{{port}}",
+      "place": "tail",
+      "label": {
+        "tr": "Port",
+        "en": "Port"
+      },
+      "help": {
+        "tr": "Bu portu kullanan internet bağlantılarını gösterir.",
+        "en": "Shows internet connections using this port."
+      }
+    },
+    {
+      "id": "pid",
+      "group": "hedef",
+      "short": "-p",
+      "arg": "{{pid}}",
+      "place": "tail",
+      "label": {
+        "tr": "İşlem numarası",
+        "en": "Process ID"
+      },
+      "help": {
+        "tr": "Bu işlemin açık tuttuğu dosyaları ve bağlantıları listeler.",
+        "en": "Lists files and connections held open by this process."
+      }
+    },
+    {
+      "id": "user",
+      "group": "hedef",
+      "short": "-u",
+      "arg": "{{kullanıcı}}",
+      "place": "tail",
+      "label": {
+        "tr": "Kullanıcı",
+        "en": "User"
+      },
+      "help": {
+        "tr": "Bu kullanıcının açtığı dosyaları listeler.",
+        "en": "Lists files opened by this user."
+      }
+    },
+    {
+      "id": "file",
+      "group": "hedef",
+      "place": "tail",
+      "arg": "{{dosya}}",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      },
+      "help": {
+        "tr": "Bu dosyayı açık tutan işlemleri gösterir.",
+        "en": "Shows processes holding this file open."
+      }
+    },
+    {
+      "id": "terse",
+      "group": "cikti",
+      "short": "-t",
+      "place": "cluster",
+      "label": {
+        "tr": "Yalnız numaralar",
+        "en": "PIDs only"
+      },
+      "help": {
+        "tr": "Yalnız işlem numaralarını yazar; kill $(lsof -t) gibi kullanılır.",
+        "en": "Prints only process IDs; useful with kill $(lsof -t)."
+      }
+    },
+    {
+      "id": "numeric",
+      "group": "cikti",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Adresleri çözme",
+        "en": "No host names"
+      },
+      "help": {
+        "tr": "Ana makine adlarını çözmez, sayısal adres gösterir.",
+        "en": "Does not resolve host names; shows numeric addresses."
+      }
+    },
+    {
+      "id": "port_num",
+      "group": "cikti",
+      "short": "-P",
+      "place": "cluster",
+      "label": {
+        "tr": "Port numarası",
+        "en": "Port numbers"
+      },
+      "help": {
+        "tr": "Port adları yerine sayısal port numarası gösterir.",
+        "en": "Shows numeric port numbers instead of service names."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "unless": [
+        "sudo"
+      ],
+      "text": {
+        "tr": "Başka kullanıcıların işlemleri için sudo gerekir.",
+        "en": "Processes of other users need sudo."
+      }
+    },
+    {
+      "when": [
+        "internet"
+      ],
+      "unless": [
+        "numeric"
+      ],
+      "text": {
+        "tr": "-n eklenirse adresler çözülmez, sonuç daha hızlı gelir.",
+        "en": "With -n addresses are not resolved, so results arrive faster."
+      }
+    }
+  ],
+  "defaults": [
+    "internet"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Portu kullanan işlemi bul",
+        "en": "Find process using a port"
+      },
+      "help": {
+        "tr": "Portu kullanan işlemi ve numarasını gösterir. Başka kullanıcıların işlemleri için sudo gerekir.",
+        "en": "Shows the process and its number that uses the port. Needs sudo for other users' processes."
+      },
+      "select": [
+        "internet"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Dosyayı kullanan işlemler",
+        "en": "Processes using a file"
+      },
+      "help": {
+        "tr": "Dosyayı açık tutan işlemleri gösterir.",
+        "en": "Shows the processes that keep the file open."
+      },
+      "select": [
+        "file"
+      ]
+    },
+    {
+      "name": {
+        "tr": "İşlemin açık dosyaları",
+        "en": "Open files of a process"
+      },
+      "help": {
+        "tr": "İşlemin açık tuttuğu dosyaları ve bağlantıları listeler.",
+        "en": "Lists the files and connections the process keeps open."
+      },
+      "select": [
+        "pid"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,236 @@
+{
+  "id": "find",
+  "program": "find",
+  "name": "find",
+  "help": {
+    "tr": "Klasör ağacında ada, türe, boyuta ya da değiştirilme zamanına göre dosya arar.",
+    "en": "Searches a folder tree for files by name, type, size or modification time."
+  },
+  "tags": [
+    "find",
+    "bul",
+    "ara",
+    "dosya",
+    "klasör",
+    "boyut",
+    "zaman",
+    "search",
+    "size",
+    "file"
+  ],
+  "category": "Arama",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "konum",
+      "label": {
+        "tr": "Konum",
+        "en": "Location"
+      },
+      "required": true
+    },
+    {
+      "id": "ad",
+      "label": {
+        "tr": "Ad",
+        "en": "Name"
+      },
+      "select": "one"
+    },
+    {
+      "id": "olcut",
+      "label": {
+        "tr": "Ölçüt",
+        "en": "Criteria"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "folder",
+      "group": "konum",
+      "place": "tail",
+      "arg": "{{klasör}}",
+      "label": {
+        "tr": "Klasör",
+        "en": "Folder"
+      },
+      "help": {
+        "tr": "Arama yapılacak klasör, ör. /var/log.",
+        "en": "Folder to search in, e.g. /var/log."
+      }
+    },
+    {
+      "id": "maxdepth",
+      "group": "konum",
+      "short": "-maxdepth",
+      "arg": "{{derinlik}}",
+      "place": "tail",
+      "label": {
+        "tr": "En fazla derinlik",
+        "en": "Max depth"
+      },
+      "help": {
+        "tr": "Klasör içinde en fazla kaç düzey inileceğini belirler.",
+        "en": "Sets how many levels deep to descend."
+      }
+    },
+    {
+      "id": "name",
+      "group": "ad",
+      "short": "-name",
+      "arg": "\"{{desen}}\"",
+      "place": "tail",
+      "label": {
+        "tr": "Ad",
+        "en": "Name (case sensitive)"
+      },
+      "help": {
+        "tr": "Ada uyan dosyaları bulur, ör. *.log.",
+        "en": "Finds files matching the name, e.g. *.log."
+      },
+      "note": {
+        "tr": "Deseni tırnak içine al, yoksa kabuk açar.",
+        "en": "Put the pattern in quotes or the shell expands it."
+      }
+    },
+    {
+      "id": "iname",
+      "group": "ad",
+      "short": "-iname",
+      "arg": "\"{{desen}}\"",
+      "place": "tail",
+      "label": {
+        "tr": "Ad (harf ayırmadan)",
+        "en": "Name (ignore case)"
+      },
+      "help": {
+        "tr": "Büyük küçük harf farkı olmadan ada göre arar.",
+        "en": "Matches the name ignoring upper and lower case."
+      }
+    },
+    {
+      "id": "type",
+      "group": "olcut",
+      "short": "-type",
+      "arg": "{{tür}}",
+      "place": "tail",
+      "label": {
+        "tr": "Tür",
+        "en": "Type"
+      },
+      "help": {
+        "tr": "Öğe türü: f dosya, d klasör, l simgesel bağlantı.",
+        "en": "Item type: f file, d folder, l symbolic link."
+      }
+    },
+    {
+      "id": "size",
+      "group": "olcut",
+      "short": "-size",
+      "arg": "{{boyut}}",
+      "place": "tail",
+      "label": {
+        "tr": "Boyut",
+        "en": "Size"
+      },
+      "help": {
+        "tr": "Boyuta göre filtreler, ör. +100M büyük, -1k küçük.",
+        "en": "Filters by size, e.g. +100M for larger, -1k for smaller."
+      },
+      "note": {
+        "tr": "Birim: c bayt, k KiB, M MiB, G GiB. + büyükleri, - küçükleri seçer.",
+        "en": "Units: c bytes, k KiB, M MiB, G GiB. + selects larger, - smaller."
+      }
+    },
+    {
+      "id": "mtime",
+      "group": "olcut",
+      "short": "-mtime",
+      "arg": "{{gün}}",
+      "place": "tail",
+      "label": {
+        "tr": "Değişme günü",
+        "en": "Modified days"
+      },
+      "help": {
+        "tr": "Değiştirilme zamanına göre filtreler, ör. -1 son bir gün içinde.",
+        "en": "Filters by modification time, e.g. -1 for the last day."
+      },
+      "note": {
+        "tr": "-1: son 24 saat içinde; +7: yedi günden eski.",
+        "en": "-1 means within the last 24 hours; +7 means older than seven days."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "sudo"
+      ],
+      "text": {
+        "tr": "sudo ile arama sistemin tüm klasörlerine iner; yolu dar tut.",
+        "en": "With sudo the search reaches all system folders; keep the path narrow."
+      }
+    }
+  ],
+  "defaults": [
+    "folder",
+    "name"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Ada göre dosya bul",
+        "en": "Find file by name"
+      },
+      "help": {
+        "tr": "Klasörün altında ada uyan dosyaları arar. Büyük/küçük harf ayırmamak için -iname kullan.\n\nklasör: örneğin /var/log\ndesen: örneğin *.log",
+        "en": "Searches the folder and its subfolders for files whose name matches."
+      },
+      "select": [
+        "folder",
+        "name"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Büyük dosyaları bul",
+        "en": "Find large files"
+      },
+      "help": {
+        "tr": "100 MB'tan büyük dosyaları listeler.",
+        "en": "Lists files larger than 100 MB."
+      },
+      "select": [
+        "folder",
+        "type",
+        "size"
+      ],
+      "values": {
+        "tür": "f",
+        "boyut": "+100M"
+      }
+    },
+    {
+      "name": {
+        "tr": "Son bir günde değişenler",
+        "en": "Changed in the last day"
+      },
+      "help": {
+        "tr": "Son 24 saatte değiştirilmiş dosyaları listeler.",
+        "en": "Lists files changed in the last 24 hours."
+      },
+      "select": [
+        "folder",
+        "type",
+        "mtime"
+      ],
+      "values": {
+        "tür": "f",
+        "gün": "-1"
+      }
+    }
+  ]
+}

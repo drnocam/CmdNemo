@@ -1,0 +1,41 @@
+{
+  "id": "echo",
+  "program": "echo",
+  "name": "echo",
+  "help": { "tr": "Verilen metni ekrana yazar.", "en": "Prints the given text." },
+  "tags": ["echo", "metin", "yazdır", "değişken", "text", "print", "variable"],
+  "category": "Temel",
+  "sudo": false,
+  "groups": [
+    { "id": "text", "label": { "tr": "Metin", "en": "Text" }, "required": true },
+    { "id": "escape", "label": { "tr": "Kaçış dizileri", "en": "Escape sequences" }, "select": "one" },
+    { "id": "output", "label": { "tr": "Çıktı", "en": "Output" } }
+  ],
+  "options": [
+    { "id": "text", "group": "text", "arg": "\"{{metin}}\"", "place": "tail",
+      "label": { "tr": "Metin", "en": "Text" },
+      "help": { "tr": "Yazılacak metin. Çift tırnak içinde $DEĞİŞKEN açılır.", "en": "The text to print. $VARIABLES expand inside double quotes." } },
+    { "id": "interpret", "group": "escape", "short": "-e", "place": "cluster",
+      "label": { "tr": "Yorumla", "en": "Interpret" },
+      "help": { "tr": "\\n ve \\t gibi dizileri satır sonu ve sekmeye çevirir.", "en": "Turns sequences such as \\n and \\t into newlines and tabs." } },
+    { "id": "literal", "group": "escape", "short": "-E", "place": "cluster",
+      "label": { "tr": "Olduğu gibi yaz", "en": "Print as is" },
+      "help": { "tr": "Ters bölü dizilerini yorumlamaz.", "en": "Does not interpret backslash sequences." },
+      "note": { "tr": "bash'te varsayılan budur; zsh varsayılan olarak yorumlar.", "en": "This is the default in bash; zsh interprets by default." } },
+    { "id": "no_newline", "group": "output", "short": "-n", "place": "cluster",
+      "label": { "tr": "Satır sonu ekleme", "en": "No trailing newline" },
+      "help": { "tr": "Metnin sonuna satır sonu koymaz.", "en": "Does not print a newline after the text." } }
+  ],
+  "defaults": ["text"],
+  "templates": [
+    { "name": { "tr": "Metin yazdır", "en": "Print text" },
+      "help": { "tr": "Metni ekrana yazar.", "en": "Prints text to the screen." },
+      "select": ["text"], "values": { "metin": "Merhaba dünya" } },
+    { "name": { "tr": "Ortam değişkenini göster", "en": "Show a variable" },
+      "help": { "tr": "PATH, kabuğun komutları aradığı klasörlerdir.", "en": "PATH lists the folders the shell searches for commands." },
+      "select": ["text"], "values": { "metin": "$PATH" } },
+    { "name": { "tr": "Çok satırlı metin", "en": "Multi-line text" },
+      "help": { "tr": "\\n her iki satırı ayırır.", "en": "\\n separates the two lines." },
+      "select": ["interpret", "text"], "values": { "metin": "bir\\niki" } }
+  ]
+}

@@ -1,0 +1,285 @@
+{
+  "id": "curl",
+  "program": "curl",
+  "name": "curl",
+  "help": {
+    "tr": "Adreslere istek gönderir; dosya indirir, başlıkları ve API yanıtlarını alır.",
+    "en": "Sends requests to addresses; downloads files and fetches headers and API responses."
+  },
+  "tags": [
+    "curl",
+    "indir",
+    "url",
+    "http",
+    "api",
+    "başlık",
+    "istek",
+    "download",
+    "request",
+    "header"
+  ],
+  "category": "Dosya",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "genel",
+      "label": {
+        "tr": "Genel",
+        "en": "General"
+      }
+    },
+    {
+      "id": "istek",
+      "label": {
+        "tr": "İstek",
+        "en": "Request"
+      }
+    },
+    {
+      "id": "cikti",
+      "label": {
+        "tr": "Çıktı",
+        "en": "Output"
+      }
+    },
+    {
+      "id": "adres",
+      "label": {
+        "tr": "Adres",
+        "en": "Address"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "fail",
+      "group": "genel",
+      "short": "-f",
+      "place": "cluster",
+      "label": {
+        "tr": "Hatada dur",
+        "en": "Fail on error"
+      },
+      "help": {
+        "tr": "Sunucu hata döndürürse çıktı yazmaz ve çıkış koduyla bildirir.",
+        "en": "If the server returns an error, writes no output and reports it with the exit code."
+      }
+    },
+    {
+      "id": "location",
+      "group": "genel",
+      "short": "-L",
+      "place": "cluster",
+      "label": {
+        "tr": "Yönlendirmeleri izle",
+        "en": "Follow redirects"
+      },
+      "help": {
+        "tr": "Sayfa başka adrese yönlendirirse yeni adresi takip eder.",
+        "en": "Follows the new address when a page redirects."
+      }
+    },
+    {
+      "id": "silent",
+      "group": "genel",
+      "short": "-s",
+      "place": "cluster",
+      "label": {
+        "tr": "Sessiz",
+        "en": "Silent"
+      },
+      "help": {
+        "tr": "İlerleme çubuğunu ve hata mesajlarını gizler.",
+        "en": "Hides the progress meter and error messages."
+      }
+    },
+    {
+      "id": "head",
+      "group": "genel",
+      "short": "-I",
+      "place": "cluster",
+      "label": {
+        "tr": "Yalnız başlıklar",
+        "en": "Headers only"
+      },
+      "help": {
+        "tr": "Gövdeyi indirmeden yalnız yanıt başlıklarını gösterir.",
+        "en": "Shows only the response headers without downloading the body."
+      }
+    },
+    {
+      "id": "method",
+      "group": "istek",
+      "short": "-X",
+      "arg": "{{yöntem}}",
+      "place": "tail",
+      "label": {
+        "tr": "Yöntem",
+        "en": "Method"
+      },
+      "help": {
+        "tr": "İstek yöntemini belirler, ör. GET, POST, PUT.",
+        "en": "Sets the request method, e.g. GET, POST or PUT."
+      }
+    },
+    {
+      "id": "header",
+      "group": "istek",
+      "short": "-H",
+      "arg": "\"{{başlık}}\"",
+      "place": "tail",
+      "label": {
+        "tr": "Başlık",
+        "en": "Header"
+      },
+      "help": {
+        "tr": "Her isteğe bir HTTP başlığı ekler, ör. Accept: application/json.",
+        "en": "Adds an HTTP header to the request, e.g. Accept: application/json."
+      }
+    },
+    {
+      "id": "data",
+      "group": "istek",
+      "short": "-d",
+      "arg": "'{{veri}}'",
+      "place": "tail",
+      "label": {
+        "tr": "Gövde",
+        "en": "Body"
+      },
+      "help": {
+        "tr": "İstek gövdesini ekler; yöntem verilmezse POST gönderilir.",
+        "en": "Adds the request body; without a method it is sent as POST."
+      },
+      "note": {
+        "tr": "Tek tırnak içine al; JSON içindeki çift tırnaklar kabukta bozulmaz.",
+        "en": "Put it in single quotes so double quotes inside JSON survive the shell."
+      }
+    },
+    {
+      "id": "output",
+      "group": "cikti",
+      "short": "-o",
+      "arg": "{{dosya}}",
+      "place": "tail",
+      "label": {
+        "tr": "Dosyaya kaydet",
+        "en": "Save to file"
+      },
+      "help": {
+        "tr": "Çıktıyı verilen dosya adıyla kaydeder.",
+        "en": "Saves the output under the given file name."
+      }
+    },
+    {
+      "id": "url",
+      "group": "adres",
+      "place": "tail",
+      "arg": "{{url}}",
+      "label": {
+        "tr": "Adres",
+        "en": "URL"
+      },
+      "help": {
+        "tr": "İstek gönderilecek bağlantı.",
+        "en": "The link to send the request to."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "head"
+      ],
+      "disable": [
+        "method",
+        "data"
+      ],
+      "reason": {
+        "tr": "-I yalnız başlıkları ister; yöntem ve gövde anlamını yitirir.",
+        "en": "-I only requests headers, so a method or body makes no sense."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "when": [
+        "data"
+      ],
+      "unless": [
+        "method"
+      ],
+      "text": {
+        "tr": "-d varsayılan olarak POST gönderir; başka yöntem için -X kullan.",
+        "en": "-d sends POST by default; use -X for another method."
+      }
+    },
+    {
+      "unless": [
+        "output"
+      ],
+      "text": {
+        "tr": "-o yoksa içerik ekrana yazılır.",
+        "en": "Without -o, the content is printed to the screen."
+      }
+    }
+  ],
+  "defaults": [
+    "fail",
+    "location",
+    "url"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Dosyayı URL'den indir",
+        "en": "Download file from URL"
+      },
+      "help": {
+        "tr": "Verilen bağlantıdaki dosyayı indirir. Hata durumunda boş dosya bırakmaz, çıkış kodu hata verir.\n\nurl: indirilecek dosyanın bağlantısı\ndosya: kaydedilecek dosya adı",
+        "en": "Downloads a file. On error it leaves no empty file and returns an error exit code."
+      },
+      "select": [
+        "fail",
+        "location",
+        "url",
+        "output"
+      ]
+    },
+    {
+      "name": {
+        "tr": "HTTP başlıklarını göster",
+        "en": "Show HTTP headers"
+      },
+      "help": {
+        "tr": "Sayfanın içeriğini indirmeden durum kodunu ve yanıt başlıklarını gösterir.",
+        "en": "Shows the status code and response headers without downloading the body."
+      },
+      "select": [
+        "head",
+        "url"
+      ]
+    },
+    {
+      "name": {
+        "tr": "JSON ile API isteği",
+        "en": "JSON API request"
+      },
+      "help": {
+        "tr": "Adrese JSON gövdeli POST isteği gönderir.\n\nurl: istek adresi\nveri: JSON metni, örneğin {\"ad\":\"deneme\"}",
+        "en": "Sends a POST request with a JSON body to the address."
+      },
+      "select": [
+        "method",
+        "header",
+        "data",
+        "url"
+      ],
+      "values": {
+        "yöntem": "POST",
+        "başlık": "Content-Type: application/json"
+      }
+    }
+  ]
+}

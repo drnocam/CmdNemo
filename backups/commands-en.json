@@ -1,0 +1,3392 @@
+{
+  "format": "cmdnemo-backup",
+  "version": 1,
+  "categories": [
+    "Basics",
+    "Logs",
+    "Files",
+    "Network",
+    "Remote",
+    "Search",
+    "Text",
+    "Processes",
+    "Disk",
+    "System",
+    "Archive",
+    "Services",
+    "Modern",
+    "Docker",
+    "Podman",
+    "pnpm",
+    "yay",
+    "pacman",
+    "Flutter",
+    "Android",
+    "Git",
+    "awk"
+  ],
+  "specs": [],
+  "cards": [
+    {
+      "title": "echo",
+      "description": "Prints the given text.",
+      "tags": "Basics, Text, System, Shell, Files",
+      "favorite": true,
+      "spec": "echo",
+      "templates": [
+        {
+          "title": "Print text",
+          "description": "Prints text to the screen.",
+          "command": "echo \"Merhaba dünya\"",
+          "source": {
+            "kind": "param",
+            "spec": "echo",
+            "state": {
+              "selected": [
+                "text"
+              ],
+              "sudo": false,
+              "values": {
+                "metin": "Merhaba dünya"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Show a variable",
+          "description": "PATH lists the folders the shell searches for commands.",
+          "command": "echo \"$PATH\"",
+          "source": {
+            "kind": "param",
+            "spec": "echo",
+            "state": {
+              "selected": [
+                "text"
+              ],
+              "sudo": false,
+              "values": {
+                "metin": "$PATH"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Multi-line text",
+          "description": "\\n separates the two lines.",
+          "command": "echo -e \"bir\\niki\"",
+          "source": {
+            "kind": "param",
+            "spec": "echo",
+            "state": {
+              "selected": [
+                "interpret",
+                "text"
+              ],
+              "sudo": false,
+              "values": {
+                "metin": "bir\\niki"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Last command exit code",
+          "description": "Writes the exit code of the previous command. 0 means success, any other value means an error.",
+          "command": "echo $?"
+        },
+        {
+          "title": "Append a line to a file",
+          "description": "Appends the text to the end of the file, creating the file if it does not exist.\n\nCaution: a single > overwrites the existing content of the file.",
+          "command": "echo \"yeni satır\" >> notlar.txt",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "echo \"yeni satır\""
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": {
+                  "append": "notlar.txt"
+                },
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "journalctl",
+      "description": "Reads, filters and shows the systemd journal.",
+      "tags": "Logs, System, Services, Disk, Search, Deletion",
+      "favorite": true,
+      "spec": "journalctl",
+      "templates": [
+        {
+          "title": "Follow logs live",
+          "description": "Follows the system journal and shows new entries as they arrive.",
+          "command": "journalctl -f",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "follow"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Last 100 log lines",
+          "description": "Prints the last 100 journal lines without a pager.",
+          "command": "journalctl --no-pager -n 100",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "lines",
+                "no_pager"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "100"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Errors from this boot",
+          "description": "Shows errors and more severe entries since the last boot.",
+          "command": "journalctl -b --no-pager -p err",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_now",
+                "no_pager",
+                "priority"
+              ],
+              "sudo": false,
+              "values": {
+                "öncelik": "err"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Logs of one service",
+          "description": "Shows the last 50 entries of one systemd service.",
+          "command": "journalctl --no-pager -u NetworkManager.service -n 50",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "lines",
+                "no_pager",
+                "unit"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "50",
+                "servis": "NetworkManager.service"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Logs of the last hour",
+          "description": "Shows entries from after a given time.",
+          "command": "journalctl --no-pager --since \"1 hour ago\"",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "no_pager",
+                "since"
+              ],
+              "sudo": false,
+              "values": {
+                "zaman": "1 hour ago"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Kernel messages",
+          "description": "Shows kernel messages from this boot. Useful for driver and hardware problems.",
+          "command": "journalctl -kb --no-pager",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_now",
+                "kernel",
+                "no_pager"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Journal disk usage",
+          "description": "Prints the total disk space used by the journal files.",
+          "command": "journalctl --disk-usage",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "disk_usage"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Service's last logs",
+          "description": "Prints the last 100 journal entries of the given systemd service.",
+          "command": "journalctl --no-pager -u {{servis}} -n 100",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "lines",
+                "no_pager",
+                "unit"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "100"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Follow a service's logs",
+          "description": "Follows new entries of one service live.",
+          "command": "journalctl -f -u {{servis}}",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "follow",
+                "unit"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Errors from the previous boot",
+          "description": "Shows errors from the boot before the last one, useful for unexpected restarts.",
+          "command": "journalctl --no-pager -b -1 -p err",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_prev",
+                "no_pager",
+                "priority"
+              ],
+              "sudo": false,
+              "values": {
+                "öncelik": "err"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Search logs",
+          "description": "Searches the entries of this boot for the text.",
+          "command": "journalctl -b --no-pager -g \"{{metin}}\"",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "boot_now",
+                "grep",
+                "no_pager"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "List boots",
+          "description": "Lists the boots recorded in the journal with their dates.",
+          "command": "journalctl --list-boots",
+          "source": {
+            "kind": "param",
+            "spec": "journalctl",
+            "state": {
+              "selected": [
+                "list_boots"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Clean old logs",
+          "description": "Deletes archived journal files older than two weeks.",
+          "command": "sudo journalctl --vacuum-time=2weeks"
+        }
+      ]
+    },
+    {
+      "title": "scp",
+      "description": "Copies files between this computer and a server over ssh.",
+      "tags": "Files, Remote, Network",
+      "spec": "scp",
+      "templates": [
+        {
+          "title": "Copy file to a remote server",
+          "description": "Copies a local file to the server over ssh.",
+          "command": "scp {{kaynak}} {{kullanıcı}}@{{sunucu}}:{{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "scp",
+            "state": {
+              "selected": [
+                "upload"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Get file from server",
+          "description": "Copies a file from the server to this computer over ssh.",
+          "command": "scp {{kullanıcı}}@{{sunucu}}:{{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "scp",
+            "state": {
+              "selected": [
+                "download"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "rsync",
+      "description": "Syncs folders locally or with a remote server, copying only changed files.",
+      "tags": "Files, Remote, Network",
+      "spec": "rsync",
+      "templates": [
+        {
+          "title": "Sync folder",
+          "description": "Makes the destination match the source, copying only changed files.",
+          "command": "rsync -avh --progress {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "rsync",
+            "state": {
+              "selected": [
+                "archive",
+                "dst",
+                "human",
+                "progress",
+                "src",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Sync folder to server",
+          "description": "Sends only the changed parts to the server, compressed.",
+          "command": "rsync -avz {{klasör}}/ {{kullanıcı}}@{{sunucu}}:{{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "rsync",
+            "state": {
+              "selected": [
+                "archive",
+                "compress",
+                "dst",
+                "src",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "hedef": "{{kullanıcı}}@{{sunucu}}:{{hedef}}",
+                "kaynak": "{{klasör}}/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "curl",
+      "description": "Sends requests to addresses; downloads files and fetches headers and API responses.",
+      "tags": "Files, Download, Network, API",
+      "spec": "curl",
+      "templates": [
+        {
+          "title": "Download file from URL",
+          "description": "Downloads a file. On error it leaves no empty file and returns an error exit code.",
+          "command": "curl -fL -o {{dosya}} {{url}}",
+          "source": {
+            "kind": "param",
+            "spec": "curl",
+            "state": {
+              "selected": [
+                "fail",
+                "location",
+                "output",
+                "url"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Show HTTP headers",
+          "description": "Shows the status code and response headers without downloading the body.",
+          "command": "curl -I {{url}}",
+          "source": {
+            "kind": "param",
+            "spec": "curl",
+            "state": {
+              "selected": [
+                "head",
+                "url"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "JSON API request",
+          "description": "Sends a POST request with a JSON body to the address.",
+          "command": "curl -X POST -H \"Content-Type: application/json\" -d '{{veri}}' {{url}}",
+          "source": {
+            "kind": "param",
+            "spec": "curl",
+            "state": {
+              "selected": [
+                "data",
+                "header",
+                "method",
+                "url"
+              ],
+              "sudo": false,
+              "values": {
+                "başlık": "Content-Type: application/json",
+                "yöntem": "POST"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "ssh",
+      "description": "Opens a secure shell connection to a remote server.",
+      "tags": "Network, Remote",
+      "spec": "ssh",
+      "templates": [
+        {
+          "title": "Connect to server",
+          "description": "Opens an ssh session to the server.",
+          "command": "ssh {{kullanıcı}}@{{sunucu}}",
+          "source": {
+            "kind": "param",
+            "spec": "ssh",
+            "state": {
+              "selected": [
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "grep",
+      "description": "Searches files for text or a pattern and shows the matching lines.",
+      "tags": "Files, Search, Text",
+      "spec": "grep",
+      "templates": [
+        {
+          "title": "Search text in files",
+          "description": "Searches all files in the folder and shows matching lines with file names and line numbers.",
+          "command": "grep -rn \"{{metin}}\" {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "grep",
+            "state": {
+              "selected": [
+                "line",
+                "path",
+                "pattern",
+                "recursive"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "ls",
+      "description": "Lists the files and folders inside a folder.",
+      "tags": "Basics, Files, Permissions, Text",
+      "spec": "ls",
+      "templates": [
+        {
+          "title": "List directory",
+          "description": "Lists the files and folders in the current folder.",
+          "command": "ls",
+          "source": {
+            "kind": "param",
+            "spec": "ls",
+            "state": {
+              "selected": [],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Detailed list with hidden files",
+          "description": "Lists hidden files too, with permissions, owner, size and date.",
+          "command": "ls -la",
+          "source": {
+            "kind": "param",
+            "spec": "ls",
+            "state": {
+              "selected": [
+                "all",
+                "long"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Count items in directory",
+          "description": "Shows the number of files and folders in the current directory, including hidden ones.",
+          "command": "ls -A | wc -l",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "ls -A"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "wc -l"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "cd",
+      "description": "Changes the working directory.",
+      "tags": "Basics, Files",
+      "templates": [
+        {
+          "title": "Change directory",
+          "description": "Changes the working directory.\n\nfolder: the directory to go to",
+          "command": "cd {{folder}}"
+        },
+        {
+          "title": "Go up one directory",
+          "description": "Moves up one directory.\n\nUse cd - to return to the previous directory.",
+          "command": "cd .."
+        },
+        {
+          "title": "Go to home directory",
+          "description": "Changes to the user's home directory.",
+          "command": "cd ~"
+        }
+      ]
+    },
+    {
+      "title": "pwd",
+      "description": "Prints the full path of the current directory.",
+      "tags": "Basics, Files",
+      "templates": [
+        {
+          "title": "Show current directory",
+          "description": "Prints the full path of the current directory.",
+          "command": "pwd"
+        }
+      ]
+    },
+    {
+      "title": "cp",
+      "description": "Copies files or folders to another place.",
+      "tags": "Basics, Files",
+      "spec": "cp",
+      "templates": [
+        {
+          "title": "Copy file",
+          "description": "Copies a file. An existing file with the same name is overwritten; add -i to be asked first.",
+          "command": "cp {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "cp",
+            "state": {
+              "selected": [
+                "source",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Copy folder with contents",
+          "description": "Copies a folder with all of its contents. To keep permissions and times too, use -a instead of -r.",
+          "command": "cp -r {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "cp",
+            "state": {
+              "selected": [
+                "recursive",
+                "source",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "mv",
+      "description": "Moves or renames a file or folder.",
+      "tags": "Basics, Files",
+      "spec": "mv",
+      "templates": [
+        {
+          "title": "Move or rename",
+          "description": "Moves a file or folder; in the same folder with a new name it renames it.",
+          "command": "mv {{kaynak}} {{hedef}}",
+          "source": {
+            "kind": "param",
+            "spec": "mv",
+            "state": {
+              "selected": [
+                "source",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "rm",
+      "description": "Permanently deletes files or folders.",
+      "tags": "Basics, Files, Deletion, Caution",
+      "spec": "rm",
+      "templates": [
+        {
+          "title": "Delete file",
+          "description": "Deletes a file after asking for confirmation. It does not go to the trash and cannot be undone.",
+          "command": "rm -i {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "rm",
+            "state": {
+              "selected": [
+                "interactive",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Delete folder entirely",
+          "description": "Deletes a folder with all its contents, without asking.",
+          "command": "rm -rf {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "rm",
+            "state": {
+              "selected": [
+                "force",
+                "recursive",
+                "target"
+              ],
+              "sudo": false,
+              "values": {
+                "dosya": "{{klasör}}"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "mkdir",
+      "description": "Creates new folders.",
+      "tags": "Basics, Files",
+      "spec": "mkdir",
+      "templates": [
+        {
+          "title": "Create nested folders",
+          "description": "Creates the folder with its missing parent folders; no error if it already exists.",
+          "command": "mkdir -p {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "mkdir",
+            "state": {
+              "selected": [
+                "parents",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "chmod",
+      "description": "Changes file and directory permissions.",
+      "tags": "Files, Permissions",
+      "templates": [
+        {
+          "title": "Make a script executable",
+          "description": "Gives the file execute permission.\n\nfile: for example script.sh",
+          "command": "chmod +x {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "chown",
+      "description": "Changes the owner and group of files and directories.",
+      "tags": "Files, Permissions",
+      "templates": [
+        {
+          "title": "Change file owner",
+          "description": "Changes the owner and group of the file. Add -R for the entire contents of a folder.",
+          "command": "sudo chown {{user}}:{{group}} {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "ln",
+      "description": "Creates links to files.",
+      "tags": "Files, Caution",
+      "spec": "ln",
+      "templates": [
+        {
+          "title": "Create symbolic link",
+          "description": "Creates a shortcut to a file or folder.",
+          "command": "ln -s {{hedef}} {{bağlantı}}",
+          "source": {
+            "kind": "param",
+            "spec": "ln",
+            "state": {
+              "selected": [
+                "link",
+                "symbolic",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Change existing link",
+          "description": "Points the symbolic link to a new target.",
+          "command": "ln -sfn {{hedef}} {{bağlantı}}",
+          "source": {
+            "kind": "param",
+            "spec": "ln",
+            "state": {
+              "selected": [
+                "force",
+                "link",
+                "no_deref",
+                "symbolic",
+                "target"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Create hard link",
+          "description": "Gives the same file content a second name. Both must be on the same filesystem.",
+          "command": "ln {{kaynak}} {{bağlantı}}",
+          "source": {
+            "kind": "param",
+            "spec": "ln",
+            "state": {
+              "selected": [
+                "link",
+                "target"
+              ],
+              "sudo": false,
+              "values": {
+                "hedef": "{{kaynak}}"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "sftp",
+      "description": "Transfers files securely over SSH.",
+      "tags": "Files, Remote, Network",
+      "templates": [
+        {
+          "title": "Connect with SFTP",
+          "description": "Opens an encrypted file transfer session over SSH. Inside the session, get downloads and put uploads; bye exits.",
+          "command": "sftp {{user}}@{{host}}"
+        }
+      ]
+    },
+    {
+      "title": "ftp",
+      "description": "Connects to remote servers over FTP to transfer files.",
+      "tags": "Files, Remote, Network",
+      "templates": [
+        {
+          "title": "Connect to an FTP server",
+          "description": "Opens a classic FTP session.\n\nCaution: passwords and data are sent without encryption; use sftp if possible.",
+          "command": "ftp {{host}}"
+        }
+      ]
+    },
+    {
+      "title": "ssh-copy-id",
+      "description": "Copies your public SSH key to a remote server.",
+      "tags": "Remote, Network, Security",
+      "templates": [
+        {
+          "title": "Add SSH key to a server",
+          "description": "Adds your public key to the server. Later logins do not require the account password.",
+          "command": "ssh-copy-id {{user}}@{{host}}"
+        },
+        {
+          "title": "Add a specific key to a server",
+          "description": "Adds the selected public key to the server on the given port.\n\nkey: for example ~/.ssh/id_ed25519.pub",
+          "command": "ssh-copy-id -i {{key}} -p {{port}} {{user}}@{{host}}"
+        }
+      ]
+    },
+    {
+      "title": "ssh-keygen",
+      "description": "Creates SSH key pairs, shows fingerprints and removes host records.",
+      "tags": "Remote, Security",
+      "spec": "ssh-keygen",
+      "templates": [
+        {
+          "title": "Create SSH key",
+          "description": "Creates a new ed25519 key pair. Asks for the file location and a passphrase; if the default key exists, asks before overwriting it.",
+          "command": "ssh-keygen -t ed25519",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "tür": "ed25519"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Create named key",
+          "description": "Creates an ed25519 key in a separate file. Does not touch the default key.",
+          "command": "ssh-keygen -t ed25519 -f ~/.ssh/{{ad}} -C \"{{açıklama}}\"",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "comment",
+                "file",
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "dosya": "~/.ssh/{{ad}}",
+                "tür": "ed25519"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Show key fingerprint",
+          "description": "Prints the key length, fingerprint and type.",
+          "command": "ssh-keygen -l -f {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "file",
+                "fingerprint"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Remove old host identity",
+          "description": "Removes the server's entry from known_hosts. Needed when the server was reinstalled and its identity changed.",
+          "command": "ssh-keygen -R {{sunucu}}",
+          "source": {
+            "kind": "param",
+            "spec": "ssh-keygen",
+            "state": {
+              "selected": [
+                "remove_host"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "wget",
+      "description": "Downloads files from web and FTP addresses.",
+      "tags": "Files, Download, Network",
+      "templates": [
+        {
+          "title": "Download with wget",
+          "description": "Downloads the file to the current directory. Add -c to resume an interrupted download.",
+          "command": "wget {{url}}"
+        }
+      ]
+    },
+    {
+      "title": "which",
+      "description": "Finds the path of an executable command.",
+      "tags": "Search, System",
+      "templates": [
+        {
+          "title": "Find the path of a command",
+          "description": "Shows the path of the executable command.\n\ncommand: for example python3",
+          "command": "which {{command}}"
+        }
+      ]
+    },
+    {
+      "title": "find",
+      "description": "Searches a folder tree for files by name, type, size or modification time.",
+      "tags": "Search, Files, Disk",
+      "spec": "find",
+      "templates": [
+        {
+          "title": "Find file by name",
+          "description": "Searches the folder and its subfolders for files whose name matches.",
+          "command": "find {{klasör}} -name \"{{desen}}\"",
+          "source": {
+            "kind": "param",
+            "spec": "find",
+            "state": {
+              "selected": [
+                "folder",
+                "name"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Find large files",
+          "description": "Lists files larger than 100 MB.",
+          "command": "find {{klasör}} -type f -size +100M",
+          "source": {
+            "kind": "param",
+            "spec": "find",
+            "state": {
+              "selected": [
+                "folder",
+                "size",
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "boyut": "+100M",
+                "tür": "f"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Changed in the last day",
+          "description": "Lists files changed in the last 24 hours.",
+          "command": "find {{klasör}} -type f -mtime -1",
+          "source": {
+            "kind": "param",
+            "spec": "find",
+            "state": {
+              "selected": [
+                "folder",
+                "mtime",
+                "type"
+              ],
+              "sudo": false,
+              "values": {
+                "gün": "-1",
+                "tür": "f"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "cat",
+      "description": "Prints and concatenates file contents.",
+      "tags": "Basics, Files, Text",
+      "templates": [
+        {
+          "title": "Print a file to the screen",
+          "description": "Prints the entire contents of the file. Add -n for line numbers.",
+          "command": "cat {{file}}"
+        },
+        {
+          "title": "Concatenate files",
+          "description": "Joins the files in order and writes the result to the target.\n\nCaution: the current content of the target is erased; none of the sources may be the target.",
+          "command": "cat {{file1}} {{file2}} > {{target}}",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "cat {{file1}} {{file2}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": {
+                  "file": "{{target}}"
+                },
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "less",
+      "description": "Lets you read text files page by page.",
+      "tags": "Basics, Files, Text",
+      "templates": [
+        {
+          "title": "Read a file page by page",
+          "description": "Reads large files by scrolling. / searches, n goes to the next match, G goes to the last line, q quits.",
+          "command": "less {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "more",
+      "description": "Shows text files one screen at a time.",
+      "tags": "Files, Text",
+      "templates": [
+        {
+          "title": "Read with more",
+          "description": "Shows the file one screen at a time. Space moves forward, q quits; less is more capable.",
+          "command": "more {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "head",
+      "description": "Prints the first lines or bytes of a file or input.",
+      "tags": "Files, Text",
+      "spec": "head",
+      "templates": [
+        {
+          "title": "Show the start of a file",
+          "description": "Prints the first 20 lines of the file.",
+          "command": "head -n 20 {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "head",
+            "state": {
+              "selected": [
+                "file",
+                "lines"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "20"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "tail",
+      "description": "Prints the last lines of a file; can also follow it live.",
+      "tags": "Files, Text, Logs",
+      "spec": "tail",
+      "templates": [
+        {
+          "title": "Show the end of a file",
+          "description": "Prints the last 20 lines of the file.",
+          "command": "tail -n 20 {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "tail",
+            "state": {
+              "selected": [
+                "file",
+                "lines"
+              ],
+              "sudo": false,
+              "values": {
+                "sayı": "20"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Follow a log file",
+          "description": "Shows new lines added to the file as they come.",
+          "command": "tail -f {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "tail",
+            "state": {
+              "selected": [
+                "file",
+                "follow"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "nano",
+      "description": "A simple text editor that runs in the terminal.",
+      "tags": "Files, Text, Editor",
+      "templates": [
+        {
+          "title": "Edit with nano",
+          "description": "A simple terminal editor. Ctrl+O saves, Ctrl+X exits, Ctrl+W searches.",
+          "command": "nano {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "vim",
+      "description": "An advanced text editor for the terminal.",
+      "tags": "Files, Text, Editor",
+      "templates": [
+        {
+          "title": "Edit with vim",
+          "description": "An advanced terminal editor. i enters insert mode, Esc enters command mode, :wq saves and exits, :q! exits without saving.",
+          "command": "vim {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "wc",
+      "description": "Counts lines, words, characters or bytes in a file.",
+      "tags": "Files, Text",
+      "spec": "wc",
+      "templates": [
+        {
+          "title": "Count lines",
+          "description": "Prints the number of lines in the file.",
+          "command": "wc -l {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "wc",
+            "state": {
+              "selected": [
+                "file",
+                "lines"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Count words",
+          "description": "Prints the number of words in the file.",
+          "command": "wc -w {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "wc",
+            "state": {
+              "selected": [
+                "file",
+                "words"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "sort",
+      "description": "Sorts lines and can drop duplicates.",
+      "tags": "Text",
+      "spec": "sort",
+      "templates": [
+        {
+          "title": "Remove duplicate lines",
+          "description": "Sorts the lines and prints each one only once.",
+          "command": "sort -u {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "sort",
+            "state": {
+              "selected": [
+                "file",
+                "unique"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Count duplicate lines",
+          "description": "Groups identical lines and lists them with their counts, starting from the most frequent.",
+          "command": "sort {{file}} | uniq -c | sort -rn",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort {{file}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "uniq -c"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rn"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        },
+        {
+          "title": "Show only duplicate lines",
+          "description": "Prints lines that occur more than once, once each.",
+          "command": "sort {{file}} | uniq -d",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort {{file}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "uniq -d"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "sed",
+      "description": "Edits, replaces and filters text streams.",
+      "tags": "Text, Files, Caution",
+      "templates": [
+        {
+          "title": "Replace text in a file",
+          "description": "Replaces all matches in the file in place.\n\nCaution: the file is changed directly. For a backup, use -i.bak; if the text contains /, write \\/.",
+          "command": "sed -i 's/{{old}}/{{new}}/g' {{file}}"
+        },
+        {
+          "title": "Show specific lines",
+          "description": "Prints only the given line range of the file.\n\nfirst, last: line numbers",
+          "command": "sed -n '{{first}},{{last}}p' {{file}}"
+        },
+        {
+          "title": "Remove matching lines",
+          "description": "Prints the content without the lines matching the pattern; the file is not changed.",
+          "command": "sed '/{{pattern}}/d' {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "diff",
+      "description": "Shows the differences between two files or folders.",
+      "tags": "Text, Files",
+      "spec": "diff",
+      "templates": [
+        {
+          "title": "Compare two files",
+          "description": "Shows the differences with + and - lines.",
+          "command": "diff -u {{eski}} {{yeni}}",
+          "source": {
+            "kind": "param",
+            "spec": "diff",
+            "state": {
+              "selected": [
+                "left",
+                "right",
+                "unified"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Compare two folders",
+          "description": "Lists files that differ or exist in only one folder.",
+          "command": "diff -rq {{klasör1}} {{klasör2}}",
+          "source": {
+            "kind": "param",
+            "spec": "diff",
+            "state": {
+              "selected": [
+                "brief",
+                "left",
+                "recursive",
+                "right"
+              ],
+              "sudo": false,
+              "values": {
+                "eski": "{{klasör1}}",
+                "yeni": "{{klasör2}}"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Side-by-side compare",
+          "description": "Shows only the differing lines in two columns.",
+          "command": "diff -y --suppress-common-lines {{eski}} {{yeni}}",
+          "source": {
+            "kind": "param",
+            "spec": "diff",
+            "state": {
+              "selected": [
+                "left",
+                "right",
+                "side_by_side",
+                "suppress"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "top",
+      "description": "Monitors processes and system resource usage live.",
+      "tags": "Processes, System",
+      "templates": [
+        {
+          "title": "Watch processes live",
+          "description": "Shows CPU and RAM usage and running processes live. Press q to quit.",
+          "command": "top"
+        }
+      ]
+    },
+    {
+      "title": "htop",
+      "description": "Monitors and manages processes in an interactive, colored view.",
+      "tags": "Processes, System",
+      "templates": [
+        {
+          "title": "Watch processes with htop",
+          "description": "The colored, interactive version of top. F6 sorts, F9 kills a process, q quits.",
+          "command": "htop"
+        }
+      ]
+    },
+    {
+      "title": "ps",
+      "description": "Lists running processes.",
+      "tags": "Processes, Search, awk, System",
+      "templates": [
+        {
+          "title": "Find running processes",
+          "description": "Filters running processes by name. The grep process itself also appears in the results.\n\nname: for example nginx",
+          "command": "ps aux | grep {{name}}",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "ps aux"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "grep {{name}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        },
+        {
+          "title": "Top memory consumers",
+          "description": "Shows the ten processes using the most RAM, with their memory percentage, process ID and command.",
+          "command": "ps aux | awk 'NR > 1 {print $4, $2, $11}' | sort -rn | head",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "ps aux"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "awk 'NR > 1 {print $4, $2, $11}'"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rn"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "head"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "kill",
+      "description": "Sends signals to processes, usually to stop them.",
+      "tags": "Processes, Caution",
+      "templates": [
+        {
+          "title": "Stop a process",
+          "description": "Sends a graceful shutdown signal (SIGTERM). Try this first.\n\npid: process ID",
+          "command": "kill {{pid}}"
+        },
+        {
+          "title": "Force-stop a process",
+          "description": "Kills the process immediately; unsaved data is lost.\n\npid: process ID",
+          "command": "kill -9 {{pid}}"
+        }
+      ]
+    },
+    {
+      "title": "lsof",
+      "description": "Lists open files, connections and the processes using them.",
+      "tags": "Processes, Network, Files",
+      "spec": "lsof",
+      "templates": [
+        {
+          "title": "Find process using a port",
+          "description": "Shows the process and its number that uses the port. Needs sudo for other users' processes.",
+          "command": "lsof -i :{{port}}",
+          "source": {
+            "kind": "param",
+            "spec": "lsof",
+            "state": {
+              "selected": [
+                "internet"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Processes using a file",
+          "description": "Shows the processes that keep the file open.",
+          "command": "lsof {{dosya}}",
+          "source": {
+            "kind": "param",
+            "spec": "lsof",
+            "state": {
+              "selected": [
+                "file"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Open files of a process",
+          "description": "Lists the files and connections the process keeps open.",
+          "command": "lsof -p {{pid}}",
+          "source": {
+            "kind": "param",
+            "spec": "lsof",
+            "state": {
+              "selected": [
+                "pid"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Listening TCP ports (lsof)",
+          "description": "Lists listening TCP ports with their processes.",
+          "command": "sudo lsof -nP -iTCP -sTCP:LISTEN"
+        }
+      ]
+    },
+    {
+      "title": "df",
+      "description": "Shows free and used space of mounted disks and filesystems.",
+      "tags": "Disk, System",
+      "spec": "df",
+      "templates": [
+        {
+          "title": "Disk usage",
+          "description": "Shows total, used and free space of the disks in readable units.",
+          "command": "df -h",
+          "source": {
+            "kind": "param",
+            "spec": "df",
+            "state": {
+              "selected": [
+                "human"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "du",
+      "description": "Shows the disk space used by folders and files.",
+      "tags": "Disk, Files, Text",
+      "spec": "du",
+      "templates": [
+        {
+          "title": "Folder sizes",
+          "description": "Shows the size of every item in the current folder. Hidden files are not included.",
+          "command": "du -sh *",
+          "source": {
+            "kind": "param",
+            "spec": "du",
+            "state": {
+              "selected": [
+                "human",
+                "path",
+                "summary"
+              ],
+              "sudo": false,
+              "values": {
+                "yol": "*"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Sort by size",
+          "description": "Lists the items in the directory from largest to smallest, with their sizes.",
+          "command": "du -sh * | sort -rh",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "du -sh *"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rh"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "free",
+      "description": "Shows RAM and swap usage.",
+      "tags": "System",
+      "spec": "free",
+      "templates": [
+        {
+          "title": "Memory usage",
+          "description": "Shows RAM and swap usage. The real free memory is the available column.",
+          "command": "free -h",
+          "source": {
+            "kind": "param",
+            "spec": "free",
+            "state": {
+              "selected": [
+                "human"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Watch memory continuously",
+          "description": "Prints memory usage every two seconds. Press Ctrl+C to stop.",
+          "command": "free -h -s 2",
+          "source": {
+            "kind": "param",
+            "spec": "free",
+            "state": {
+              "selected": [
+                "human",
+                "seconds"
+              ],
+              "sudo": false,
+              "values": {
+                "saniye": "2"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "lsblk",
+      "description": "Lists disks, partitions and mount points as a tree.",
+      "tags": "Disk, System",
+      "spec": "lsblk",
+      "templates": [
+        {
+          "title": "List disks",
+          "description": "Shows disks, partitions, filesystems and mount points as a tree.",
+          "command": "lsblk -f",
+          "source": {
+            "kind": "param",
+            "spec": "lsblk",
+            "state": {
+              "selected": [
+                "fs"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Disk models and sizes",
+          "description": "Shows disks and partitions with model, size and mount point.",
+          "command": "lsblk -o NAME,SIZE,TYPE,MODEL,MOUNTPOINTS",
+          "source": {
+            "kind": "param",
+            "spec": "lsblk",
+            "state": {
+              "selected": [
+                "columns"
+              ],
+              "sudo": false,
+              "values": {
+                "sütunlar": "NAME,SIZE,TYPE,MODEL,MOUNTPOINTS"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "uname",
+      "description": "Shows system and kernel information.",
+      "tags": "System",
+      "templates": [
+        {
+          "title": "System and kernel info",
+          "description": "Prints the kernel version, machine name and architecture.",
+          "command": "uname -a"
+        }
+      ]
+    },
+    {
+      "title": "tar",
+      "description": "Archives, compresses and extracts files.",
+      "tags": "Archive, Files",
+      "spec": "tar",
+      "templates": [
+        {
+          "title": "Uncompressed archive",
+          "description": "Packs a folder into one file without compression.",
+          "command": "tar -cvf yedek.tar klasor/",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "create",
+                "file",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar",
+                "hedef": "klasor/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Create .tar.gz",
+          "description": "Packs a folder into a gzip-compressed archive.",
+          "command": "tar -czvf yedek.tar.gz klasor/",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "create",
+                "file",
+                "gzip",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz",
+                "hedef": "klasor/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Extract .tar.gz",
+          "description": "Extracts the archive into the current folder.",
+          "command": "tar -xzvf yedek.tar.gz",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "extract",
+                "file",
+                "gzip",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Extract to a folder",
+          "description": "Extracts into the given folder, which must exist.",
+          "command": "tar -xzvf yedek.tar.gz -C /hedef/dizin",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "directory",
+                "extract",
+                "file",
+                "gzip",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "dizin": "/hedef/dizin",
+                "file": "yedek.tar.gz"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "List contents",
+          "description": "Shows the contents without extracting.",
+          "command": "tar -tvf yedek.tar.gz",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "file",
+                "list",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Back up without logs",
+          "description": "Backs up a folder, skipping .log files.",
+          "command": "tar -czvf yedek.tar.gz --exclude='*.log' proje/",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "create",
+                "exclude",
+                "file",
+                "gzip",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "desen": "'*.log'",
+                "file": "yedek.tar.gz",
+                "hedef": "proje/"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Extract a single file",
+          "description": "Extracts only the given path, written as it appears in the archive.",
+          "command": "tar -xzvf yedek.tar.gz yol/dosya.txt",
+          "source": {
+            "kind": "param",
+            "spec": "tar",
+            "state": {
+              "selected": [
+                "extract",
+                "file",
+                "gzip",
+                "target",
+                "verbose"
+              ],
+              "sudo": false,
+              "values": {
+                "file": "yedek.tar.gz",
+                "hedef": "yol/dosya.txt"
+              },
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "unzip",
+      "description": "Extracts zip archives, lists their contents or tests their integrity.",
+      "tags": "Archive, Files",
+      "spec": "unzip",
+      "templates": [
+        {
+          "title": "Extract zip file",
+          "description": "Extracts the zip archive into the given folder.",
+          "command": "unzip {{arşiv}} -d {{klasör}}",
+          "source": {
+            "kind": "param",
+            "spec": "unzip",
+            "state": {
+              "selected": [
+                "archive",
+                "dir"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "List zip contents",
+          "description": "Lists the files in the archive without extracting.",
+          "command": "unzip -l {{arşiv}}",
+          "source": {
+            "kind": "param",
+            "spec": "unzip",
+            "state": {
+              "selected": [
+                "archive",
+                "list"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        },
+        {
+          "title": "Test zip archive",
+          "description": "Checks whether the archive is intact.",
+          "command": "unzip -t {{arşiv}}",
+          "source": {
+            "kind": "param",
+            "spec": "unzip",
+            "state": {
+              "selected": [
+                "archive",
+                "test"
+              ],
+              "sudo": false,
+              "values": {},
+              "redirect": {
+                "stdout": "screen",
+                "stderr": "screen"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "systemctl",
+      "description": "Manages systemd services and timers.",
+      "tags": "Services, System",
+      "templates": [
+        {
+          "title": "Show service status",
+          "description": "Shows whether the service is running and its latest log entries.",
+          "command": "systemctl status {{service}}"
+        },
+        {
+          "title": "Restart a service",
+          "description": "Stops and starts the service again.",
+          "command": "sudo systemctl restart {{service}}"
+        },
+        {
+          "title": "Enable and start a service",
+          "description": "Starts the service now and makes it start at every boot.",
+          "command": "sudo systemctl enable --now {{service}}"
+        },
+        {
+          "title": "Failed services",
+          "description": "Lists services that failed to start or crashed.",
+          "command": "systemctl --failed"
+        },
+        {
+          "title": "Start a service",
+          "description": "Starts the service now; it does not change whether it starts at boot.",
+          "command": "sudo systemctl start {{service}}"
+        },
+        {
+          "title": "Stop a service",
+          "description": "Stops the running service; it may start again at boot.",
+          "command": "sudo systemctl stop {{service}}"
+        },
+        {
+          "title": "Disable a service",
+          "description": "Stops the service and stops it from starting at boot.",
+          "command": "sudo systemctl disable --now {{service}}"
+        },
+        {
+          "title": "List running services",
+          "description": "Lists the services that are running right now.",
+          "command": "systemctl list-units --type=service --state=running"
+        },
+        {
+          "title": "List timers",
+          "description": "Shows active timers with their last and next run times.",
+          "command": "systemctl list-timers"
+        },
+        {
+          "title": "Reload service files",
+          "description": "Makes systemd reread its settings after a service file has changed.",
+          "command": "sudo systemctl daemon-reload"
+        }
+      ]
+    },
+    {
+      "title": "fd",
+      "description": "Finds files quickly; a simple alternative to find.",
+      "tags": "Modern, Search, Files, Caution",
+      "templates": [
+        {
+          "title": "Find files with fd",
+          "description": "A fast, simple alternative to find. Skips hidden files and those in .gitignore; add -HI to include them.",
+          "command": "fd {{pattern}}"
+        },
+        {
+          "title": "Find files by extension with fd",
+          "description": "Lists files with the given extension.\n\nextension: without the dot, for example pdf",
+          "command": "fd -e {{extension}}"
+        },
+        {
+          "title": "Find by extension and move (fd)",
+          "description": "Moves all files with the given extension into a folder at once.\n\nFiles with the same name may overwrite each other.",
+          "command": "fd -e {{extension}} -X mv {} {{folder}}"
+        }
+      ]
+    },
+    {
+      "title": "rg",
+      "description": "Searches file contents very quickly (ripgrep).",
+      "tags": "Modern, Search, Text",
+      "templates": [
+        {
+          "title": "Search text with ripgrep",
+          "description": "A much faster alternative to grep. Skips files in .gitignore.\n\ntext: the regular expression to search for (use -F for plain text)\n\nfolder: for example src/",
+          "command": "rg \"{{text}}\" {{folder}}"
+        }
+      ]
+    },
+    {
+      "title": "bat",
+      "description": "Shows files with syntax colors and line numbers.",
+      "tags": "Modern, Files, Text",
+      "templates": [
+        {
+          "title": "Show file with bat",
+          "description": "A cat alternative that shows the file with syntax colors and line numbers.",
+          "command": "bat {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "eza",
+      "description": "A colorful ls replacement with Git status support.",
+      "tags": "Modern, Files, Git",
+      "templates": [
+        {
+          "title": "List with eza",
+          "description": "A colorful alternative to ls that also shows the Git status. Add --icons for icons.",
+          "command": "eza -la --git"
+        },
+        {
+          "title": "Tree view with eza",
+          "description": "Shows the folder structure as a tree, two levels deep.",
+          "command": "eza --tree --level=2"
+        }
+      ]
+    },
+    {
+      "title": "z",
+      "description": "Jumps quickly to frequently used directories by partial name (zoxide).",
+      "tags": "Modern, Files",
+      "templates": [
+        {
+          "title": "Jump to a directory with zoxide",
+          "description": "Jumps to a frequently used directory by part of its name.\n\nname: part of the directory name\n\nzoxide init must be enabled in the shell, for example for zsh: eval \"$(zoxide init zsh)\"",
+          "command": "z {{name}}"
+        }
+      ]
+    },
+    {
+      "title": "btop",
+      "description": "Monitors CPU, memory, disk and network usage in a graphical view.",
+      "tags": "Modern, System, Processes",
+      "templates": [
+        {
+          "title": "Monitor system with btop",
+          "description": "Monitors CPU, RAM, disk and network in a graphical interface. Press q to quit.",
+          "command": "btop"
+        }
+      ]
+    },
+    {
+      "title": "ncdu",
+      "description": "Interactively browses and analyzes disk usage.",
+      "tags": "Modern, Disk",
+      "templates": [
+        {
+          "title": "Disk analysis with ncdu",
+          "description": "Browses folders interactively by size. d deletes the selected item, q quits.",
+          "command": "ncdu {{folder}}"
+        }
+      ]
+    },
+    {
+      "title": "dust",
+      "description": "Shows disk usage as a tree with bar graphs.",
+      "tags": "Modern, Disk",
+      "templates": [
+        {
+          "title": "Disk analysis with dust",
+          "description": "Shows the folders using the most space as a tree with bar graphs.",
+          "command": "dust"
+        }
+      ]
+    },
+    {
+      "title": "ip",
+      "description": "Shows and manages network interfaces, IP addresses and routes.",
+      "tags": "Network",
+      "templates": [
+        {
+          "title": "Show IP addresses",
+          "description": "Lists network interfaces and their IP addresses. For shorter output, use ip -br a.",
+          "command": "ip a"
+        },
+        {
+          "title": "Routing table",
+          "description": "Shows the routing table. The \"default via\" line is the default gateway.",
+          "command": "ip r"
+        }
+      ]
+    },
+    {
+      "title": "ss",
+      "description": "Shows network sockets and listening ports.",
+      "tags": "Network, Processes, Security",
+      "templates": [
+        {
+          "title": "Listening ports",
+          "description": "Lists listening TCP and UDP ports with their processes. Full process names require sudo.",
+          "command": "ss -tulnp"
+        }
+      ]
+    },
+    {
+      "title": "dig",
+      "description": "Makes detailed DNS queries.",
+      "tags": "Network, DNS",
+      "templates": [
+        {
+          "title": "Query DNS (dig)",
+          "description": "Prints the IP addresses of the domain in short form. For other record types, such as MX or TXT, add the type.\n\ndomain: for example google.com",
+          "command": "dig {{domain}} +short"
+        }
+      ]
+    },
+    {
+      "title": "nslookup",
+      "description": "Queries DNS records.",
+      "tags": "Network, DNS",
+      "templates": [
+        {
+          "title": "Query DNS (nslookup)",
+          "description": "Shows the DNS record of the domain and the server that answered.",
+          "command": "nslookup {{domain}}"
+        }
+      ]
+    },
+    {
+      "title": "ping",
+      "description": "Measures reachability and latency to a host.",
+      "tags": "Network",
+      "templates": [
+        {
+          "title": "Ping a host",
+          "description": "Sends four packets to measure reachability, latency and packet loss.",
+          "command": "ping -c 4 {{host}}"
+        }
+      ]
+    },
+    {
+      "title": "mtr",
+      "description": "Combines ping and traceroute to test a network path.",
+      "tags": "Network",
+      "templates": [
+        {
+          "title": "Path and loss test with mtr",
+          "description": "Combines ping and traceroute. Shows live latency and loss for each hop on the path.",
+          "command": "mtr {{host}}"
+        }
+      ]
+    },
+    {
+      "title": "tcpdump",
+      "description": "Captures and displays packets passing through a network interface.",
+      "tags": "Network, Security",
+      "templates": [
+        {
+          "title": "Capture network packets",
+          "description": "Shows live packets on the given port passing through the interface. Add -w file.pcap to save them to a file.\n\ninterface: find it with ip a, for example eth0\n\nport: for example 80",
+          "command": "sudo tcpdump -i {{interface}} port {{port}}"
+        }
+      ]
+    },
+    {
+      "title": "ufw",
+      "description": "Manages the Uncomplicated Firewall.",
+      "tags": "Network, Security",
+      "templates": [
+        {
+          "title": "Firewall status (ufw)",
+          "description": "Shows whether ufw is active and its rules.",
+          "command": "sudo ufw status verbose"
+        },
+        {
+          "title": "Allow a port (ufw)",
+          "description": "Opens the TCP port to incoming connections.\n\nport: for example 22",
+          "command": "sudo ufw allow {{port}}/tcp"
+        }
+      ]
+    },
+    {
+      "title": "firewall-cmd",
+      "description": "Manages the firewalld firewall from the command line.",
+      "tags": "Network, Security",
+      "templates": [
+        {
+          "title": "Firewall rules (firewalld)",
+          "description": "Lists the open services, ports and rules in the default zone.",
+          "command": "sudo firewall-cmd --list-all"
+        },
+        {
+          "title": "Allow a port (firewalld)",
+          "description": "Permanently opens the TCP port and reloads the rules.",
+          "command": "sudo firewall-cmd --permanent --add-port={{port}}/tcp && sudo firewall-cmd --reload",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sudo firewall-cmd --permanent --add-port={{port}}/tcp"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "and"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sudo firewall-cmd --reload"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "docker",
+      "description": "Manages containers, images and Compose services.",
+      "tags": "Docker, Container, Image, Logs, Deletion, Caution, Disk, Compose",
+      "templates": [
+        {
+          "title": "Start a container (nginx example)",
+          "description": "Starts nginx in the background. It opens at http://localhost:8080.\n\n-d: in the background\n\n-p: host port:container port\n\n--name: the container's name",
+          "command": "docker run -d -p 8080:80 --name web nginx"
+        },
+        {
+          "title": "Running containers",
+          "description": "Lists running containers.",
+          "command": "docker ps"
+        },
+        {
+          "title": "All containers",
+          "description": "Lists all containers, including stopped ones.",
+          "command": "docker ps -a"
+        },
+        {
+          "title": "List images",
+          "description": "Lists local images with their sizes.",
+          "command": "docker images"
+        },
+        {
+          "title": "Pull an image",
+          "description": "Downloads an image from the registry.\n\nimage: for example ubuntu:latest",
+          "command": "docker pull {{image}}"
+        },
+        {
+          "title": "Build an image",
+          "description": "Builds an image from the Dockerfile in the current directory.\n\nname: for example app:v1",
+          "command": "docker build -t {{name}} ."
+        },
+        {
+          "title": "Follow container logs",
+          "description": "Follows the container output live. Add --tail 100 to show only the last lines.",
+          "command": "docker logs -f {{container}}"
+        },
+        {
+          "title": "Open a shell in a container",
+          "description": "Opens a shell in the running container. Type sh if bash is not available.",
+          "command": "docker exec -it {{container}} bash"
+        },
+        {
+          "title": "Stop and remove a container",
+          "description": "Stops the container and removes it once it has stopped. Data outside volumes is lost.",
+          "command": "docker stop {{container}} && docker rm {{container}}",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "docker stop {{container}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "and"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "docker rm {{container}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        },
+        {
+          "title": "Clean up Docker",
+          "description": "After asking for confirmation, deletes stopped containers, unused networks, all unused images and the build cache.",
+          "command": "docker system prune -a"
+        },
+        {
+          "title": "Docker disk usage",
+          "description": "Shows the space used by images, containers, volumes and the cache.",
+          "command": "docker system df"
+        },
+        {
+          "title": "Start services",
+          "description": "Starts the services in the compose.yml file in the current directory, in the background.",
+          "command": "docker compose up -d"
+        },
+        {
+          "title": "Stop services",
+          "description": "Stops the Compose services and removes their containers and networks. Volumes are kept; -v deletes them too.",
+          "command": "docker compose down"
+        },
+        {
+          "title": "Follow Compose logs",
+          "description": "Shows the logs of all Compose services live.",
+          "command": "docker compose logs -f"
+        }
+      ]
+    },
+    {
+      "title": "podman",
+      "description": "Runs and manages containers without a root daemon.",
+      "tags": "Podman, Container, Image",
+      "templates": [
+        {
+          "title": "Start a Podman container (nginx example)",
+          "description": "Starts nginx without root privileges and without a background service.",
+          "command": "podman run -d -p 8080:80 --name web docker.io/library/nginx"
+        },
+        {
+          "title": "Podman containers",
+          "description": "Lists Podman containers, including stopped ones.",
+          "command": "podman ps -a"
+        },
+        {
+          "title": "Podman images",
+          "description": "Lists Podman's local images.",
+          "command": "podman images"
+        }
+      ]
+    },
+    {
+      "title": "podman-compose",
+      "description": "Runs the services in a compose.yml file with Podman.",
+      "tags": "Podman, Container, Compose",
+      "templates": [
+        {
+          "title": "Start services with Podman",
+          "description": "Starts the services in the compose.yml file with Podman, in the background.",
+          "command": "podman-compose up -d"
+        }
+      ]
+    },
+    {
+      "title": "pnpm",
+      "description": "Manages Node.js project dependencies quickly and efficiently.",
+      "tags": "pnpm, Package, Node, Disk",
+      "templates": [
+        {
+          "title": "Install dependencies",
+          "description": "Installs the dependencies in package.json. Add --frozen-lockfile in CI to match the lockfile exactly.",
+          "command": "pnpm install"
+        },
+        {
+          "title": "Add a package",
+          "description": "Adds the package to the project as a dependency.",
+          "command": "pnpm add {{package}}"
+        },
+        {
+          "title": "Add a development package",
+          "description": "Adds the package as a development-only dependency (devDependencies).",
+          "command": "pnpm add -D {{package}}"
+        },
+        {
+          "title": "Remove a package",
+          "description": "Removes the package from the project and from package.json.",
+          "command": "pnpm remove {{package}}"
+        },
+        {
+          "title": "Start the development server",
+          "description": "Runs the \"dev\" script in package.json.",
+          "command": "pnpm dev"
+        },
+        {
+          "title": "Build the project",
+          "description": "Runs the \"build\" script in package.json.",
+          "command": "pnpm build"
+        },
+        {
+          "title": "Show outdated packages",
+          "description": "Lists dependencies that have a newer version available.",
+          "command": "pnpm outdated"
+        },
+        {
+          "title": "Update packages interactively",
+          "description": "Lets you pick the packages to update from a list. Major version upgrades are offered too.",
+          "command": "pnpm update -i --latest"
+        },
+        {
+          "title": "Run a package without installing",
+          "description": "Temporarily downloads the package and runs its command (the equivalent of npx).",
+          "command": "pnpm dlx {{package}}"
+        },
+        {
+          "title": "Clean up the unused package store",
+          "description": "Deletes packages from the shared store that no project uses.",
+          "command": "pnpm store prune"
+        }
+      ]
+    },
+    {
+      "title": "yay",
+      "description": "An AUR helper that manages repository and AUR packages on Arch Linux.",
+      "tags": "yay, Package, Arch, System, Search, Deletion, Caution",
+      "templates": [
+        {
+          "title": "Update the system (yay)",
+          "description": "Updates all packages from the repositories and the AUR. Same as yay -Syu.",
+          "command": "yay"
+        },
+        {
+          "title": "Search and install a package (yay)",
+          "description": "Searches the repositories and the AUR, then lets you pick a result to install.",
+          "command": "yay {{name}}"
+        },
+        {
+          "title": "Install a package (yay)",
+          "description": "Installs the package from the repositories or the AUR.",
+          "command": "yay -S {{package}}"
+        },
+        {
+          "title": "Remove a package with its dependencies (yay)",
+          "description": "Removes the package, the dependencies that no other package uses, and system configuration files.",
+          "command": "yay -Rns {{package}}"
+        },
+        {
+          "title": "Pending updates (yay)",
+          "description": "Lists packages that have an update available.",
+          "command": "yay -Qu"
+        },
+        {
+          "title": "Packages installed from AUR",
+          "description": "Lists packages that are not in the official repositories (from the AUR or installed manually).",
+          "command": "yay -Qm"
+        },
+        {
+          "title": "Remove orphaned dependencies (yay)",
+          "description": "Removes dependencies that no package needs anymore.",
+          "command": "yay -Yc"
+        },
+        {
+          "title": "Update the system without confirmation (yay)",
+          "description": "Updates all packages from the repositories and the AUR without asking for confirmation.\n\nIt installs without showing what will change; checking first with yay -Qu is safer.",
+          "command": "yay -Syu --noconfirm"
+        },
+        {
+          "title": "Delete orphaned packages (yay)",
+          "description": "Removes dependencies that no package needs, along with their configuration files.",
+          "command": "yay -Rns $(pacman -Qdtq)"
+        }
+      ]
+    },
+    {
+      "title": "pacman",
+      "description": "The official package manager for Arch Linux repositories.",
+      "tags": "pacman, Package, Arch, System, Search, Deletion, Files",
+      "templates": [
+        {
+          "title": "Update the system (pacman)",
+          "description": "Updates only packages from the official repositories.",
+          "command": "sudo pacman -Syu"
+        },
+        {
+          "title": "Which package owns a file",
+          "description": "Shows the package that installed the file.",
+          "command": "pacman -Qo {{file}}"
+        },
+        {
+          "title": "Install a package (pacman)",
+          "description": "Installs the package from the official repositories.",
+          "command": "sudo pacman -S {{package}}"
+        },
+        {
+          "title": "Remove a package with its dependencies (pacman)",
+          "description": "Removes the package, the dependencies that no other package needs, and system configuration files.",
+          "command": "sudo pacman -Rns {{package}}"
+        },
+        {
+          "title": "Search packages (pacman)",
+          "description": "Searches the official repositories by name and description.",
+          "command": "pacman -Ss {{name}}"
+        },
+        {
+          "title": "Installed package info",
+          "description": "Shows the version, size and dependencies of the installed package.",
+          "command": "pacman -Qi {{package}}"
+        },
+        {
+          "title": "List package files",
+          "description": "Lists the files the installed package placed on the system.",
+          "command": "pacman -Ql {{package}}"
+        },
+        {
+          "title": "Packages you installed",
+          "description": "Lists packages installed directly, not as dependencies of other packages.",
+          "command": "pacman -Qe"
+        },
+        {
+          "title": "Orphaned packages",
+          "description": "Lists packages installed as dependencies that no other package needs anymore.",
+          "command": "pacman -Qdt"
+        }
+      ]
+    },
+    {
+      "title": "paccache",
+      "description": "Cleans the pacman package cache.",
+      "tags": "pacman, Package, Arch, Disk, Deletion",
+      "templates": [
+        {
+          "title": "Clean the package cache",
+          "description": "Keeps the last three versions of each package and deletes older package files. Included in the pacman-contrib package.",
+          "command": "sudo paccache -r"
+        },
+        {
+          "title": "Preview cache cleanup",
+          "description": "Shows the old packages that would be cleaned and the space that would be freed, without deleting anything.",
+          "command": "paccache -d"
+        },
+        {
+          "title": "Delete cache of removed packages",
+          "description": "Deletes all cached versions of packages that are no longer installed.",
+          "command": "sudo paccache -ruk0"
+        }
+      ]
+    },
+    {
+      "title": "flutter",
+      "description": "Creates, builds and runs Flutter apps.",
+      "tags": "Flutter, Mobile, Package, Android",
+      "templates": [
+        {
+          "title": "Check Flutter setup",
+          "description": "Shows in detail what is missing for Flutter, Android tools and devices.",
+          "command": "flutter doctor -v"
+        },
+        {
+          "title": "Create a Flutter project",
+          "description": "Creates a new Flutter project.\n\nname: lowercase letters and underscores, for example new_app",
+          "command": "flutter create {{name}}"
+        },
+        {
+          "title": "Get Flutter packages",
+          "description": "Downloads the dependencies in pubspec.yaml.",
+          "command": "flutter pub get"
+        },
+        {
+          "title": "Add a Flutter package",
+          "description": "Adds the package to pubspec.yaml and downloads it.",
+          "command": "flutter pub add {{package}}"
+        },
+        {
+          "title": "List devices",
+          "description": "Lists connected devices and emulators the app can run on.",
+          "command": "flutter devices"
+        },
+        {
+          "title": "Run the app",
+          "description": "Starts the app on the connected device. r hot reloads, R restarts, q quits.",
+          "command": "flutter run"
+        },
+        {
+          "title": "Run the app on a selected device",
+          "description": "Starts the app on the given device.\n\ndevice: the ID from the flutter devices output, for example chrome or linux",
+          "command": "flutter run -d {{device}}"
+        },
+        {
+          "title": "Build a release APK",
+          "description": "Creates a release APK for Android: build/app/outputs/flutter-apk/",
+          "command": "flutter build apk --release"
+        },
+        {
+          "title": "Build a Play Store bundle",
+          "description": "Creates the AAB file to upload to Google Play.",
+          "command": "flutter build appbundle"
+        },
+        {
+          "title": "Clean Flutter build files",
+          "description": "Deletes the build and .dart_tool folders. Then flutter pub get is needed.",
+          "command": "flutter clean"
+        },
+        {
+          "title": "Analyze Flutter code",
+          "description": "Lists errors and warnings in the Dart code.",
+          "command": "flutter analyze"
+        },
+        {
+          "title": "Run Flutter tests",
+          "description": "Runs the tests in the test/ folder.",
+          "command": "flutter test"
+        },
+        {
+          "title": "Upgrade Flutter",
+          "description": "Upgrades the Flutter SDK to the latest version of its current channel.",
+          "command": "flutter upgrade"
+        }
+      ]
+    },
+    {
+      "title": "adb",
+      "description": "Talks to Android devices: installs apps, transfers files and shows logs.",
+      "tags": "Android, Mobile, Logs, Files, Network, Deletion",
+      "templates": [
+        {
+          "title": "Connected Android devices",
+          "description": "Lists Android devices connected via USB or the network.",
+          "command": "adb devices"
+        },
+        {
+          "title": "Install an APK",
+          "description": "Installs the APK on the connected device.\n\n-r: updates it and keeps its data if the app is already installed",
+          "command": "adb install -r {{file}}"
+        },
+        {
+          "title": "Watch Android logs",
+          "description": "Shows device logs live. Add \"*:E\" to show errors only.",
+          "command": "adb logcat"
+        },
+        {
+          "title": "Open an Android shell",
+          "description": "Opens a command line on the connected device.",
+          "command": "adb shell"
+        },
+        {
+          "title": "Send a file to a device",
+          "description": "Copies the file to the Android device.\n\ntarget: for example /sdcard/Download/",
+          "command": "adb push {{source}} {{target}}"
+        },
+        {
+          "title": "Get a file from a device",
+          "description": "Copies the file from the Android device to the computer.",
+          "command": "adb pull {{source}} {{target}}"
+        },
+        {
+          "title": "Connect to a device over the network",
+          "description": "Connects to a device with wireless debugging on. On Android 11 and later, run adb pair first.\n\naddress: the device IP address\n\nport: the port shown by wireless debugging",
+          "command": "adb connect {{address}}:{{port}}"
+        },
+        {
+          "title": "Uninstall an app from a device",
+          "description": "Uninstalls the app together with its data.\n\npackage: for example com.example.app",
+          "command": "adb uninstall {{package}}"
+        }
+      ]
+    },
+    {
+      "title": "git",
+      "description": "Tracks source code versions and manages commits, branches and remotes.",
+      "tags": "Git, Download, Remote, Caution, Search",
+      "templates": [
+        {
+          "title": "Show Git status",
+          "description": "Shows the branch and changed files in short form.",
+          "command": "git status -sb"
+        },
+        {
+          "title": "Show changes",
+          "description": "Shows changes that are not staged yet. Add --staged for staged changes.",
+          "command": "git diff"
+        },
+        {
+          "title": "Create a commit",
+          "description": "Records the changes staged with git add.",
+          "command": "git commit -m \"{{message}}\""
+        },
+        {
+          "title": "Create a new branch",
+          "description": "Creates a new branch and switches to it.",
+          "command": "git switch -c {{branch}}"
+        },
+        {
+          "title": "Show Git history as a graph",
+          "description": "Shows the last 30 commits across all branches as a graph.",
+          "command": "git log --oneline --graph --all -n 30"
+        },
+        {
+          "title": "Stash changes",
+          "description": "Sets aside the changes, including new files. git stash pop brings them back.",
+          "command": "git stash push -u"
+        },
+        {
+          "title": "Undo the last commit",
+          "description": "Removes the last commit and keeps its changes staged.\n\nFor a pushed commit, use git revert.",
+          "command": "git reset --soft HEAD~1"
+        },
+        {
+          "title": "Stage files for a commit",
+          "description": "Stages the changes in the file. For all changes, use . instead of a file name.",
+          "command": "git add {{file}}"
+        },
+        {
+          "title": "Clone a repository",
+          "description": "Downloads the remote repository to the current directory.",
+          "command": "git clone {{url}}"
+        },
+        {
+          "title": "Pull remote changes",
+          "description": "Fetches remote changes and places your local commits on top of them.",
+          "command": "git pull --rebase"
+        },
+        {
+          "title": "Push a new branch",
+          "description": "Pushes the current branch to the remote and sets up tracking.",
+          "command": "git push -u origin HEAD"
+        },
+        {
+          "title": "List branches",
+          "description": "Lists local and remote branches with their latest commits.",
+          "command": "git branch -a -vv"
+        },
+        {
+          "title": "Switch branch",
+          "description": "Switches to an existing branch. For the previous branch, use git switch -.",
+          "command": "git switch {{branch}}"
+        },
+        {
+          "title": "Discard changes in a file",
+          "description": "Discards the unstaged changes in the file.\n\nCaution: discarded changes cannot be recovered.",
+          "command": "git restore {{file}}"
+        },
+        {
+          "title": "Unstage a file",
+          "description": "Removes the file from the staging area without changing its content.",
+          "command": "git restore --staged {{file}}"
+        },
+        {
+          "title": "Restore stashed changes",
+          "description": "Brings back the most recently stashed changes and removes them from the stash.",
+          "command": "git stash pop"
+        },
+        {
+          "title": "Revert a commit",
+          "description": "Creates a new commit that undoes the changes of the commit. Safe for pushed commits.",
+          "command": "git revert {{commit}}"
+        },
+        {
+          "title": "Who wrote the lines",
+          "description": "Shows the last commit and the author for each line.",
+          "command": "git blame {{file}}"
+        }
+      ]
+    },
+    {
+      "title": "awk",
+      "description": "A pattern-scanning language that processes text and tabular data by line and column.",
+      "tags": "awk, Text, Search, Logs",
+      "templates": [
+        {
+          "title": "Select a column (awk)",
+          "description": "Prints the first space-separated column of each line. The second column is $2; the last one is $NF.",
+          "command": "awk '{print $1}' {{file}}"
+        },
+        {
+          "title": "Select a CSV column (awk)",
+          "description": "Prints the second column of a comma-separated file.\n\n-F: separator\n\nIt gives wrong results on CSV files that have commas inside quotes.",
+          "command": "awk -F',' '{print $2}' {{file}}"
+        },
+        {
+          "title": "Sum a column (awk)",
+          "description": "Prints the sum of the numbers in the first column.",
+          "command": "awk '{t += $1} END {print t}' {{file}}"
+        },
+        {
+          "title": "Average a column (awk)",
+          "description": "Prints the average of the numbers in the first column.",
+          "command": "awk '{t += $1} END {if (NR) print t / NR}' {{file}}"
+        },
+        {
+          "title": "Filter by condition (awk)",
+          "description": "Prints lines where the third column is greater than 100. Change the column and the limit to adapt it.",
+          "command": "awk '$3 > 100' {{file}}"
+        },
+        {
+          "title": "Print columns by pattern (awk)",
+          "description": "Prints the first and last columns of the lines matching the pattern.",
+          "command": "awk '/{{pattern}}/ {print $1, $NF}' {{file}}"
+        },
+        {
+          "title": "Remove duplicates without sorting (awk)",
+          "description": "Keeps the first occurrence of each line. No sort is needed, and the order is preserved.",
+          "command": "awk '!seen[$0]++' {{file}}"
+        },
+        {
+          "title": "Count by value (awk)",
+          "description": "Counts how many times each value in the first column occurs and sorts from most to least. Useful for counting IPs in access logs.",
+          "command": "awk '{n[$1]++} END {for (k in n) print n[k], k}' {{file}} | sort -rn",
+          "source": {
+            "kind": "chain",
+            "chain": {
+              "input": null,
+              "nodes": [
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "awk '{n[$1]++} END {for (k in n) print n[k], k}' {{file}}"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                },
+                {
+                  "body": {
+                    "type": "plain",
+                    "command": "sort -rn"
+                  },
+                  "redirect": {
+                    "stdout": "screen",
+                    "stderr": "screen"
+                  },
+                  "link": "pipe"
+                }
+              ],
+              "output": {
+                "stdout": "screen",
+                "stderr": "screen"
+              },
+              "output_sudo": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

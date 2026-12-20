@@ -1,0 +1,240 @@
+{
+  "id": "ssh-keygen",
+  "program": "ssh-keygen",
+  "name": "ssh-keygen",
+  "help": {
+    "tr": "SSH anahtar çiftleri oluşturur, parmak izlerini gösterir ve sunucu kayıtlarını siler.",
+    "en": "Creates SSH key pairs, shows fingerprints and removes host records."
+  },
+  "tags": [
+    "ssh-keygen",
+    "ssh",
+    "anahtar",
+    "parmak izi",
+    "güvenlik",
+    "uzak",
+    "key",
+    "fingerprint",
+    "security",
+    "remote"
+  ],
+  "category": "Uzak",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "islem",
+      "label": {
+        "tr": "İşlem",
+        "en": "Action"
+      },
+      "select": "one"
+    },
+    {
+      "id": "anahtar",
+      "label": {
+        "tr": "Anahtar",
+        "en": "Key"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "type",
+      "group": "anahtar",
+      "short": "-t",
+      "arg": "{{tür}}",
+      "place": "tail",
+      "label": {
+        "tr": "Anahtar türü",
+        "en": "Key type"
+      },
+      "help": {
+        "tr": "Anahtar türü, ör. ed25519 (önerilen) ya da rsa.",
+        "en": "Key type, e.g. ed25519 (recommended) or rsa."
+      }
+    },
+    {
+      "id": "bits",
+      "group": "anahtar",
+      "short": "-b",
+      "arg": "{{bit}}",
+      "place": "tail",
+      "label": {
+        "tr": "Bit uzunluğu",
+        "en": "Key length"
+      },
+      "help": {
+        "tr": "RSA anahtarın bit uzunluğu, ör. 4096.",
+        "en": "Bit length of an RSA key, e.g. 4096."
+      }
+    },
+    {
+      "id": "file",
+      "group": "anahtar",
+      "short": "-f",
+      "arg": "{{dosya}}",
+      "place": "tail",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      },
+      "help": {
+        "tr": "Anahtar dosyasının yolu; parmak izi gösterirken okunacak dosya.",
+        "en": "Key file path; the file read when showing a fingerprint."
+      }
+    },
+    {
+      "id": "comment",
+      "group": "anahtar",
+      "short": "-C",
+      "arg": "\"{{açıklama}}\"",
+      "place": "tail",
+      "label": {
+        "tr": "Açıklama",
+        "en": "Comment"
+      },
+      "help": {
+        "tr": "Anahtara eklenen açıklama, genelde e-posta ya da kullanıcı@makine.",
+        "en": "Comment stored with the key, usually an email or user@host."
+      }
+    },
+    {
+      "id": "fingerprint",
+      "group": "islem",
+      "short": "-l",
+      "place": "cluster",
+      "label": {
+        "tr": "Parmak izi",
+        "en": "Fingerprint"
+      },
+      "help": {
+        "tr": "Bir anahtarın uzunluğunu, parmak izini ve türünü gösterir.",
+        "en": "Shows the length, fingerprint and type of a key."
+      }
+    },
+    {
+      "id": "remove_host",
+      "group": "islem",
+      "short": "-R",
+      "arg": "{{sunucu}}",
+      "place": "tail",
+      "label": {
+        "tr": "Sunucu kaydını sil",
+        "en": "Remove host"
+      },
+      "help": {
+        "tr": "Sunucunun kaydını known_hosts dosyasından siler.",
+        "en": "Removes the server's entry from the known_hosts file."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "fingerprint"
+      ],
+      "disable": [
+        "type",
+        "bits",
+        "comment"
+      ],
+      "reason": {
+        "tr": "Parmak izi göstermek yeni anahtar üretmez; yalnız seçilen dosya okunur.",
+        "en": "Showing a fingerprint creates no key; it only reads the selected file."
+      }
+    },
+    {
+      "when": [
+        "remove_host"
+      ],
+      "disable": [
+        "type",
+        "bits",
+        "file",
+        "comment"
+      ],
+      "reason": {
+        "tr": "-R yalnız known_hosts kaydını siler; anahtar üretmez.",
+        "en": "-R only removes a known_hosts entry; it creates no key."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "when": [
+        "remove_host"
+      ],
+      "text": {
+        "tr": "Sunucunun kimliği değiştiyse sil; değişikliğin nedenini bilmiyorsan önce doğrula.",
+        "en": "Remove it only if the server's identity changed; if you do not know why, verify first."
+      }
+    }
+  ],
+  "defaults": [
+    "type"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "SSH anahtarı oluştur",
+        "en": "Create SSH key"
+      },
+      "help": {
+        "tr": "Yeni bir ed25519 anahtar çifti oluşturur. Dosya yerini ve parolayı sorar; varsayılan yerde anahtar varsa üzerine yazmadan önce sorar.",
+        "en": "Creates a new ed25519 key pair. Asks for the file location and a passphrase; if the default key exists, asks before overwriting it."
+      },
+      "select": [
+        "type"
+      ],
+      "values": {
+        "tür": "ed25519"
+      }
+    },
+    {
+      "name": {
+        "tr": "Anahtarı adlandırarak oluştur",
+        "en": "Create named key"
+      },
+      "help": {
+        "tr": "Ayrı dosyada ed25519 anahtarı oluşturur. Varsayılan anahtara dokunmaz.",
+        "en": "Creates an ed25519 key in a separate file. Does not touch the default key."
+      },
+      "select": [
+        "type",
+        "file",
+        "comment"
+      ],
+      "values": {
+        "tür": "ed25519",
+        "dosya": "~/.ssh/{{ad}}"
+      }
+    },
+    {
+      "name": {
+        "tr": "Anahtarın parmak izini göster",
+        "en": "Show key fingerprint"
+      },
+      "help": {
+        "tr": "Anahtarın uzunluğunu, parmak izini ve türünü yazar.",
+        "en": "Prints the key length, fingerprint and type."
+      },
+      "select": [
+        "fingerprint",
+        "file"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Eski sunucu kimliğini sil",
+        "en": "Remove old host identity"
+      },
+      "help": {
+        "tr": "Sunucunun kaydını known_hosts'tan siler. Sunucu yeniden kurulup kimliği değiştiğinde gerekir.\n\nDikkat: değişikliğin nedenini bilmiyorsan önce doğrula.",
+        "en": "Removes the server's entry from known_hosts. Needed when the server was reinstalled and its identity changed."
+      },
+      "select": [
+        "remove_host"
+      ]
+    }
+  ]
+}

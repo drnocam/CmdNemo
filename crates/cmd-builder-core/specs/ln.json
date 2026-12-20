@@ -1,0 +1,202 @@
+{
+  "id": "ln",
+  "program": "ln",
+  "name": "ln",
+  "help": {
+    "tr": "Dosyalara kısayol (bağlantı) oluşturur.",
+    "en": "Creates links to files."
+  },
+  "tags": [
+    "ln",
+    "bağlantı",
+    "kısayol",
+    "sembolik",
+    "sabit",
+    "link",
+    "symlink",
+    "shortcut",
+    "hard link"
+  ],
+  "category": "Dosya",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "secim",
+      "label": {
+        "tr": "Seçenekler",
+        "en": "Options"
+      }
+    },
+    {
+      "id": "yollar",
+      "label": {
+        "tr": "Yollar",
+        "en": "Paths"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "symbolic",
+      "group": "secim",
+      "short": "-s",
+      "place": "cluster",
+      "label": {
+        "tr": "Sembolik",
+        "en": "Symbolic"
+      },
+      "help": {
+        "tr": "Sembolik bağlantı (kısayol) oluşturur; sabit bağlantı yerine.",
+        "en": "Creates a symbolic link (shortcut) instead of a hard link."
+      }
+    },
+    {
+      "id": "force",
+      "group": "secim",
+      "short": "-f",
+      "place": "cluster",
+      "label": {
+        "tr": "Var olanın yerine geç",
+        "en": "Replace existing"
+      },
+      "help": {
+        "tr": "Bağlantı adı zaten varsa onu kaldırıp yerine yenisini koyar.",
+        "en": "If the link name exists, removes it and creates the new link."
+      }
+    },
+    {
+      "id": "no_deref",
+      "group": "secim",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Bağlantıyı izleme",
+        "en": "No dereference"
+      },
+      "help": {
+        "tr": "Hedef bir klasör simgesel bağlantıysa içine girmez, bağlantıyı değiştirir.",
+        "en": "If the existing name is a symlink to a folder, replaces the link instead of entering the folder."
+      }
+    },
+    {
+      "id": "verbose",
+      "group": "secim",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntı",
+        "en": "Verbose"
+      },
+      "help": {
+        "tr": "Oluşturulan her bağlantıyı yazar.",
+        "en": "Prints every link created."
+      }
+    },
+    {
+      "id": "target",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{hedef}}",
+      "label": {
+        "tr": "Asıl dosya",
+        "en": "Target file"
+      },
+      "help": {
+        "tr": "Bağlantının göstereceği asıl dosya; tam yol önerilir.",
+        "en": "The file the link points to; a full path is recommended."
+      }
+    },
+    {
+      "id": "link",
+      "group": "yollar",
+      "place": "tail",
+      "arg": "{{bağlantı}}",
+      "label": {
+        "tr": "Bağlantı adı",
+        "en": "Link name"
+      },
+      "help": {
+        "tr": "Oluşacak bağlantının adı.",
+        "en": "Name of the link to create."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "force"
+      ],
+      "text": {
+        "tr": "-f aynı adda normal bir dosya varsa onun yerine geçer.",
+        "en": "-f replaces a regular file with the same name."
+      }
+    },
+    {
+      "unless": [
+        "symbolic"
+      ],
+      "text": {
+        "tr": "Sabit bağlantıda iki yol aynı dosya sisteminde olmalı; klasörlere bağlantı verilemez.",
+        "en": "A hard link needs both paths on the same filesystem; folders cannot be hard linked."
+      }
+    }
+  ],
+  "defaults": [
+    "symbolic",
+    "target",
+    "link"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Sembolik bağlantı oluştur",
+        "en": "Create symbolic link"
+      },
+      "help": {
+        "tr": "Bir dosya ya da klasöre kısayol oluşturur.\n\nhedef: asıl dosyanın yolu (tam yol önerilir)\nbağlantı: oluşacak bağlantının adı",
+        "en": "Creates a shortcut to a file or folder."
+      },
+      "select": [
+        "symbolic",
+        "target",
+        "link"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Var olan bağlantıyı değiştir",
+        "en": "Change existing link"
+      },
+      "help": {
+        "tr": "Sembolik bağlantıyı yeni hedefe yönlendirir.\n\nDikkat: aynı adda normal bir dosya varsa onun yerine geçer.",
+        "en": "Points the symbolic link to a new target."
+      },
+      "select": [
+        "symbolic",
+        "force",
+        "no_deref",
+        "target",
+        "link"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Sabit bağlantı oluştur",
+        "en": "Create hard link"
+      },
+      "help": {
+        "tr": "Aynı dosya içeriğine ikinci bir ad verir. İkisi de aynı dosya sisteminde olmalı.",
+        "en": "Gives the same file content a second name. Both must be on the same filesystem."
+      },
+      "select": [
+        "target",
+        "link"
+      ],
+      "values": {
+        "hedef": "{{kaynak}}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,488 @@
+{
+  "id": "journalctl",
+  "program": "journalctl",
+  "name": "journalctl",
+  "help": {
+    "tr": "systemd günlüğünü (journal) okur, süzer ve gösterir.",
+    "en": "Reads, filters and shows the systemd journal."
+  },
+  "tags": [
+    "journalctl",
+    "log",
+    "günlük",
+    "loglar",
+    "systemd",
+    "servis",
+    "çekirdek",
+    "journal",
+    "logs",
+    "kernel"
+  ],
+  "category": "Loglar",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "action",
+      "label": {
+        "tr": "Eylem",
+        "en": "Action"
+      },
+      "select": "one"
+    },
+    {
+      "id": "boot",
+      "label": {
+        "tr": "Açılış",
+        "en": "Boot"
+      },
+      "select": "one"
+    },
+    {
+      "id": "filter",
+      "label": {
+        "tr": "Süzgeç",
+        "en": "Filter"
+      }
+    },
+    {
+      "id": "output",
+      "label": {
+        "tr": "Çıktı",
+        "en": "Output"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "follow",
+      "group": "output",
+      "short": "-f",
+      "long": "--follow",
+      "place": "cluster",
+      "label": {
+        "tr": "Canlı izle",
+        "en": "Follow"
+      },
+      "help": {
+        "tr": "Yeni kayıtları geldikçe ekrana yazar.",
+        "en": "Shows new entries as they arrive."
+      },
+      "note": {
+        "tr": "Çıkmak için Ctrl+C.",
+        "en": "Press Ctrl+C to stop."
+      }
+    },
+    {
+      "id": "kernel",
+      "group": "filter",
+      "short": "-k",
+      "long": "--dmesg",
+      "place": "cluster",
+      "label": {
+        "tr": "Çekirdek",
+        "en": "Kernel"
+      },
+      "help": {
+        "tr": "Yalnız çekirdek (kernel) mesajlarını gösterir.",
+        "en": "Shows only kernel messages."
+      }
+    },
+    {
+      "id": "boot_now",
+      "group": "boot",
+      "short": "-b",
+      "long": "--boot",
+      "place": "cluster",
+      "label": {
+        "tr": "Bu açılış",
+        "en": "This boot"
+      },
+      "help": {
+        "tr": "Yalnız son açılıştan kayıtları gösterir.",
+        "en": "Shows only entries from the current boot."
+      }
+    },
+    {
+      "id": "no_pager",
+      "group": "output",
+      "long": "--no-pager",
+      "place": "middle",
+      "label": {
+        "tr": "Sayfalama yok",
+        "en": "No pager"
+      },
+      "help": {
+        "tr": "Çıktıyı sayfalayıcıya vermeden doğrudan yazar.",
+        "en": "Prints directly instead of through a pager."
+      }
+    },
+    {
+      "id": "since",
+      "group": "filter",
+      "long": "--since",
+      "arg": "\"{{zaman}}\"",
+      "place": "middle",
+      "label": {
+        "tr": "Başlangıç zamanı",
+        "en": "Since"
+      },
+      "help": {
+        "tr": "Bu zamandan sonraki kayıtları gösterir.",
+        "en": "Shows entries after this time."
+      },
+      "note": {
+        "tr": "\"today\", \"yesterday\" ya da \"2026-01-31 14:00\" biçimi yazılabilir.",
+        "en": "Accepts \"today\", \"yesterday\" or \"2026-01-31 14:00\"."
+      }
+    },
+    {
+      "id": "until",
+      "group": "filter",
+      "long": "--until",
+      "arg": "\"{{bitiş}}\"",
+      "place": "middle",
+      "label": {
+        "tr": "Bitiş zamanı",
+        "en": "Until"
+      },
+      "help": {
+        "tr": "Bu zamana kadarki kayıtları gösterir.",
+        "en": "Shows entries up to this time."
+      }
+    },
+    {
+      "id": "disk_usage",
+      "group": "action",
+      "long": "--disk-usage",
+      "place": "middle",
+      "label": {
+        "tr": "Disk kullanımı",
+        "en": "Disk usage"
+      },
+      "help": {
+        "tr": "Günlük dosyalarının kapladığı toplam alanı yazar.",
+        "en": "Prints the total space used by journal files."
+      }
+    },
+    {
+      "id": "list_boots",
+      "group": "action",
+      "long": "--list-boots",
+      "place": "middle",
+      "label": {
+        "tr": "Açılışları listele",
+        "en": "List boots"
+      },
+      "help": {
+        "tr": "Günlükte kayıtlı açılışları tarihleriyle listeler.",
+        "en": "Lists the boots recorded in the journal with dates."
+      }
+    },
+    {
+      "id": "boot_prev",
+      "group": "boot",
+      "short": "-b",
+      "arg": "-1",
+      "place": "tail",
+      "label": {
+        "tr": "Önceki açılış",
+        "en": "Previous boot"
+      },
+      "help": {
+        "tr": "Bir önceki açılıştaki kayıtları gösterir.",
+        "en": "Shows entries from the boot before the current one."
+      }
+    },
+    {
+      "id": "unit",
+      "group": "filter",
+      "short": "-u",
+      "arg": "{{servis}}",
+      "place": "tail",
+      "label": {
+        "tr": "Servis",
+        "en": "Service"
+      },
+      "help": {
+        "tr": "Yalnız bu systemd servisinin kayıtlarını gösterir.",
+        "en": "Shows only entries of this systemd service."
+      }
+    },
+    {
+      "id": "lines",
+      "group": "output",
+      "short": "-n",
+      "arg": "{{sayı}}",
+      "place": "tail",
+      "label": {
+        "tr": "Satır sayısı",
+        "en": "Line count"
+      },
+      "help": {
+        "tr": "Son kaç kaydın gösterileceğini belirler.",
+        "en": "Sets how many of the last entries are shown."
+      }
+    },
+    {
+      "id": "priority",
+      "group": "filter",
+      "short": "-p",
+      "arg": "{{öncelik}}",
+      "place": "tail",
+      "label": {
+        "tr": "Öncelik",
+        "en": "Priority"
+      },
+      "help": {
+        "tr": "Bu öncelik ve daha ciddi kayıtları gösterir: err, warning, crit gibi.",
+        "en": "Shows this priority and more severe entries, such as err, warning or crit."
+      }
+    },
+    {
+      "id": "grep",
+      "group": "filter",
+      "short": "-g",
+      "arg": "\"{{metin}}\"",
+      "place": "tail",
+      "label": {
+        "tr": "Metin ara",
+        "en": "Search text"
+      },
+      "help": {
+        "tr": "Kayıtlarda bu metni arar.",
+        "en": "Searches entries for this text."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "disk_usage",
+        "list_boots"
+      ],
+      "disable": [
+        "follow",
+        "kernel",
+        "boot_now",
+        "boot_prev",
+        "unit",
+        "lines",
+        "priority",
+        "grep",
+        "since",
+        "until"
+      ],
+      "reason": {
+        "tr": "Bu eylemler yalnız kendi bilgisini yazar; süzgeç ve çıktı seçenekleri etkisizdir.",
+        "en": "These actions only print their own information; filters and output options have no effect."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "unless": [
+        "sudo"
+      ],
+      "text": {
+        "tr": "Sistem günlüğünün tamamını görmek için çoğu dağıtımda sudo gerekir.",
+        "en": "On most distributions, sudo is needed to read the full system journal."
+      }
+    }
+  ],
+  "defaults": [
+    "lines",
+    "no_pager"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Logları canlı izle",
+        "en": "Follow logs live"
+      },
+      "help": {
+        "tr": "Sistem günlüğünü canlı takip eder; yeni kayıtlar geldikçe ekrana düşer.\n\nÇıkmak için Ctrl+C.",
+        "en": "Follows the system journal and shows new entries as they arrive."
+      },
+      "select": [
+        "follow"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Son 100 log satırı",
+        "en": "Last 100 log lines"
+      },
+      "help": {
+        "tr": "Günlüğün son 100 satırını sayfalayıcı açmadan yazar.\n\n-n satır sayısını belirler.",
+        "en": "Prints the last 100 journal lines without a pager."
+      },
+      "select": [
+        "lines",
+        "no_pager"
+      ],
+      "values": {
+        "sayı": "100"
+      }
+    },
+    {
+      "name": {
+        "tr": "Bu açılıştaki hatalar",
+        "en": "Errors from this boot"
+      },
+      "help": {
+        "tr": "Bilgisayarın son açılışından beri yazılan hata ve daha ciddi kayıtları gösterir.\n\n-b: bu açılış (-b -1 bir önceki)\n-p err: hata ve üzeri öncelik",
+        "en": "Shows errors and more severe entries since the last boot."
+      },
+      "select": [
+        "boot_now",
+        "priority",
+        "no_pager"
+      ],
+      "values": {
+        "öncelik": "err"
+      }
+    },
+    {
+      "name": {
+        "tr": "Bir servisin logları",
+        "en": "Logs of one service"
+      },
+      "help": {
+        "tr": "Tek bir systemd servisinin son 50 kaydını gösterir. Servis adını değiştirerek kullan.\n\nCanlı izlemek için sonuna -f ekle.",
+        "en": "Shows the last 50 entries of one systemd service."
+      },
+      "select": [
+        "unit",
+        "lines",
+        "no_pager"
+      ],
+      "values": {
+        "servis": "NetworkManager.service",
+        "sayı": "50"
+      }
+    },
+    {
+      "name": {
+        "tr": "Son bir saatin logları",
+        "en": "Logs of the last hour"
+      },
+      "help": {
+        "tr": "Belirli bir zamandan sonraki kayıtları gösterir.\n\n\"today\", \"yesterday\" ya da \"2026-01-31 14:00\" biçimi de yazılabilir; bitiş için --until kullanılır.",
+        "en": "Shows entries from after a given time."
+      },
+      "select": [
+        "since",
+        "no_pager"
+      ],
+      "values": {
+        "zaman": "1 hour ago"
+      }
+    },
+    {
+      "name": {
+        "tr": "Çekirdek mesajları",
+        "en": "Kernel messages"
+      },
+      "help": {
+        "tr": "Bu açılıştaki çekirdek (kernel) mesajlarını gösterir. Donanım ve sürücü sorunlarında işe yarar.",
+        "en": "Shows kernel messages from this boot. Useful for driver and hardware problems."
+      },
+      "select": [
+        "kernel",
+        "boot_now",
+        "no_pager"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Logların disk kullanımı",
+        "en": "Journal disk usage"
+      },
+      "help": {
+        "tr": "Günlük dosyalarının diskte kapladığı toplam alanı yazar.",
+        "en": "Prints the total disk space used by the journal files."
+      },
+      "select": [
+        "disk_usage"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Servisin son logları",
+        "en": "Service's last logs"
+      },
+      "help": {
+        "tr": "Belirtilen systemd servisinin son 100 günlük kaydını yazar.\n\nservis: servis adı, örneğin nginx.service ya da sshd",
+        "en": "Prints the last 100 journal entries of the given systemd service."
+      },
+      "select": [
+        "unit",
+        "lines",
+        "no_pager"
+      ],
+      "values": {
+        "sayı": "100"
+      }
+    },
+    {
+      "name": {
+        "tr": "Servisin loglarını canlı izle",
+        "en": "Follow a service's logs"
+      },
+      "help": {
+        "tr": "Tek bir servisin yeni kayıtlarını canlı gösterir. Çıkmak için Ctrl+C.",
+        "en": "Follows new entries of one service live."
+      },
+      "select": [
+        "follow",
+        "unit"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Önceki açılışın hataları",
+        "en": "Errors from the previous boot"
+      },
+      "help": {
+        "tr": "Bir önceki açılıştaki hataları gösterir; beklenmedik yeniden başlamaları incelemede yararlıdır.",
+        "en": "Shows errors from the boot before the last one, useful for unexpected restarts."
+      },
+      "select": [
+        "boot_prev",
+        "priority",
+        "no_pager"
+      ],
+      "values": {
+        "öncelik": "err"
+      }
+    },
+    {
+      "name": {
+        "tr": "Loglarda ara",
+        "en": "Search logs"
+      },
+      "help": {
+        "tr": "Bu açılışın kayıtlarında metni arar.",
+        "en": "Searches the entries of this boot for the text."
+      },
+      "select": [
+        "boot_now",
+        "grep",
+        "no_pager"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Açılışları listele",
+        "en": "List boots"
+      },
+      "help": {
+        "tr": "Günlükte kayıtlı açılışları tarihleriyle listeler.",
+        "en": "Lists the boots recorded in the journal with their dates."
+      },
+      "select": [
+        "list_boots"
+      ]
+    }
+  ]
+}

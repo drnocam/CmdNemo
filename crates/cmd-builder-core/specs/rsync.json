@@ -1,0 +1,275 @@
+{
+  "id": "rsync",
+  "program": "rsync",
+  "name": "rsync",
+  "help": {
+    "tr": "Klasörleri yerelde ya da uzak sunucuda eşitler; yalnız değişen dosyaları kopyalar.",
+    "en": "Syncs folders locally or with a remote server, copying only changed files."
+  },
+  "tags": [
+    "rsync",
+    "senkronize",
+    "eşitle",
+    "yedek",
+    "uzak",
+    "kopyala",
+    "sync",
+    "backup",
+    "mirror",
+    "remote"
+  ],
+  "category": "Dosya",
+  "sudo": true,
+  "groups": [
+    {
+      "id": "opts",
+      "label": {
+        "tr": "Seçenekler",
+        "en": "Options"
+      }
+    },
+    {
+      "id": "safety",
+      "label": {
+        "tr": "Silme ve dışarıda bırakma",
+        "en": "Deletion and excludes"
+      }
+    },
+    {
+      "id": "paths",
+      "label": {
+        "tr": "Yollar",
+        "en": "Paths"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "archive",
+      "group": "opts",
+      "short": "-a",
+      "place": "cluster",
+      "label": {
+        "tr": "Arşiv modu",
+        "en": "Archive mode"
+      },
+      "help": {
+        "tr": "İzinleri, zamanları, sahipleri ve simgesel bağlantıları korur; klasörleri yinelemeli kopyalar.",
+        "en": "Keeps permissions, times, owners and symbolic links; copies folders recursively."
+      }
+    },
+    {
+      "id": "verbose",
+      "group": "opts",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Ayrıntı",
+        "en": "Verbose"
+      },
+      "help": {
+        "tr": "Aktarılan dosyaları yazar.",
+        "en": "Prints the transferred files."
+      }
+    },
+    {
+      "id": "human",
+      "group": "opts",
+      "short": "-h",
+      "place": "cluster",
+      "label": {
+        "tr": "İnsan okunur boyut",
+        "en": "Human readable"
+      },
+      "help": {
+        "tr": "Boyutları K, M, G gibi birimlerle yazar.",
+        "en": "Prints sizes with units such as K, M and G."
+      }
+    },
+    {
+      "id": "compress",
+      "group": "opts",
+      "short": "-z",
+      "place": "cluster",
+      "label": {
+        "tr": "Sıkıştır",
+        "en": "Compress"
+      },
+      "help": {
+        "tr": "Aktarırken sıkıştırır; yavaş ağlarda yararlıdır.",
+        "en": "Compresses during transfer; useful on slow networks."
+      }
+    },
+    {
+      "id": "dry_run",
+      "group": "opts",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Deneme",
+        "en": "Dry run"
+      },
+      "help": {
+        "tr": "Hiçbir şey kopyalamadan ne yapacağını gösterir.",
+        "en": "Shows what would be done without copying anything."
+      }
+    },
+    {
+      "id": "progress",
+      "group": "opts",
+      "long": "--progress",
+      "place": "middle",
+      "label": {
+        "tr": "İlerleme",
+        "en": "Progress"
+      },
+      "help": {
+        "tr": "Her dosyanın aktarım ilerlemesini gösterir.",
+        "en": "Shows the transfer progress of each file."
+      }
+    },
+    {
+      "id": "delete",
+      "group": "safety",
+      "long": "--delete",
+      "place": "middle",
+      "label": {
+        "tr": "Fazlaları sil",
+        "en": "Delete extras"
+      },
+      "help": {
+        "tr": "Kaynakta olmayan hedef dosyalarını siler.",
+        "en": "Deletes destination files that are missing from the source."
+      },
+      "note": {
+        "tr": "Önce -n ile deneyip çıktıyı kontrol et.",
+        "en": "Try -n first and check the output."
+      }
+    },
+    {
+      "id": "exclude",
+      "group": "safety",
+      "long": "--exclude",
+      "arg": "={{desen}}",
+      "place": "middle",
+      "label": {
+        "tr": "Hariç tut",
+        "en": "Exclude"
+      },
+      "help": {
+        "tr": "Desene uyan dosyaları atlar, ör. '*.log'.",
+        "en": "Skips files matching the pattern, e.g. '*.log'."
+      },
+      "note": {
+        "tr": "Deseni tek tırnak içine al, yoksa kabuk açar.",
+        "en": "Put the pattern in single quotes or the shell expands it."
+      }
+    },
+    {
+      "id": "src",
+      "group": "paths",
+      "place": "tail",
+      "arg": "{{kaynak}}",
+      "label": {
+        "tr": "Kaynak",
+        "en": "Source"
+      },
+      "help": {
+        "tr": "Eşitlenecek klasör ya da dosya. Sonundaki / içeriğini kopyalar.",
+        "en": "Folder or file to sync. A trailing / copies its contents."
+      }
+    },
+    {
+      "id": "dst",
+      "group": "paths",
+      "place": "tail",
+      "arg": "{{hedef}}",
+      "label": {
+        "tr": "Hedef",
+        "en": "Destination"
+      },
+      "help": {
+        "tr": "Karşı taraftaki klasör. Uzak için kullanıcı@sunucu:yol biçimi.",
+        "en": "Folder on the other side. For remote use user@server:path."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "delete"
+      ],
+      "text": {
+        "tr": "--delete hedefte kaynakta olmayan dosyaları siler; önce -n ile dene.",
+        "en": "--delete removes destination files missing from the source; try -n first."
+      }
+    },
+    {
+      "unless": [
+        "archive"
+      ],
+      "text": {
+        "tr": "-a yoksa izinler ve zamanlar korunmaz, klasörler yinelemeli kopyalanmaz.",
+        "en": "Without -a, permissions and times are not kept and folders are not copied recursively."
+      }
+    },
+    {
+      "when": [
+        "sudo"
+      ],
+      "text": {
+        "tr": "sudo ile çalışınca hedefte kök sahipli dosyalar oluşabilir.",
+        "en": "Running with sudo can leave root-owned files in the destination."
+      }
+    }
+  ],
+  "defaults": [
+    "archive",
+    "verbose",
+    "src",
+    "dst"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Klasörü senkronize et",
+        "en": "Sync folder"
+      },
+      "help": {
+        "tr": "Kaynak ile hedefi eşitler; yalnız değişen dosyalar kopyalanır. Yerelde ya da uzak sunucuya kullanılabilir.\n\nkaynak: eşitlenecek klasör (sonundaki / içeriğini kopyalar)\nhedef: karşı taraftaki klasör\n-a: izinleri ve zamanları korur",
+        "en": "Makes the destination match the source, copying only changed files."
+      },
+      "select": [
+        "archive",
+        "verbose",
+        "human",
+        "progress",
+        "src",
+        "dst"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Klasörü sunucuyla eşitle",
+        "en": "Sync folder to server"
+      },
+      "help": {
+        "tr": "Yalnız değişen kısımları sıkıştırarak sunucuya aktarır.\n\n-a: izinleri ve zamanları korur\n-v: aktarılanları yazar\n-z: aktarırken sıkıştırır\n\nÖnce denemek için -n ekle.",
+        "en": "Sends only the changed parts to the server, compressed."
+      },
+      "select": [
+        "archive",
+        "verbose",
+        "compress",
+        "src",
+        "dst"
+      ],
+      "values": {
+        "kaynak": "{{klasör}}/",
+        "hedef": "{{kullanıcı}}@{{sunucu}}:{{hedef}}"
+      }
+    }
+  ]
+}

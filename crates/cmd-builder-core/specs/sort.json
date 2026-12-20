@@ -1,0 +1,215 @@
+{
+  "id": "sort",
+  "program": "sort",
+  "name": "sort",
+  "help": {
+    "tr": "Satırları sıralar; isterse yinelenenleri atar.",
+    "en": "Sorts lines and can drop duplicates."
+  },
+  "tags": [
+    "sort",
+    "sırala",
+    "yinelenen",
+    "satır",
+    "tekrar",
+    "metin",
+    "sorting",
+    "unique",
+    "duplicate",
+    "lines"
+  ],
+  "category": "Metin",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "secim",
+      "label": {
+        "tr": "Seçenekler",
+        "en": "Options"
+      }
+    },
+    {
+      "id": "tur",
+      "label": {
+        "tr": "Sıralama türü",
+        "en": "Sort type"
+      },
+      "select": "one"
+    },
+    {
+      "id": "cikti",
+      "label": {
+        "tr": "Çıktı",
+        "en": "Output"
+      }
+    },
+    {
+      "id": "dosya",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "unique",
+      "group": "secim",
+      "short": "-u",
+      "place": "cluster",
+      "label": {
+        "tr": "Yinelenenleri at",
+        "en": "Remove duplicates"
+      },
+      "help": {
+        "tr": "Eşit sıralanan satırların yalnız ilkini tutar.",
+        "en": "Keeps only the first of lines that sort as equal."
+      }
+    },
+    {
+      "id": "reverse",
+      "group": "secim",
+      "short": "-r",
+      "place": "cluster",
+      "label": {
+        "tr": "Ters sırala",
+        "en": "Reverse"
+      },
+      "help": {
+        "tr": "Sıralamayı tersine çevirir.",
+        "en": "Reverses the sort order."
+      }
+    },
+    {
+      "id": "ignore_case",
+      "group": "secim",
+      "short": "-f",
+      "place": "cluster",
+      "label": {
+        "tr": "Büyük/küçük harf ayırma",
+        "en": "Ignore case"
+      },
+      "help": {
+        "tr": "Büyük ve küçük harfleri eşit sayar.",
+        "en": "Treats upper and lower case as equal."
+      }
+    },
+    {
+      "id": "key",
+      "group": "secim",
+      "short": "-k",
+      "arg": "{{alan}}",
+      "place": "tail",
+      "label": {
+        "tr": "Alan",
+        "en": "Field"
+      },
+      "help": {
+        "tr": "Sıralamayı bu sütuna göre yapar, ör. 2 ya da 2,2.",
+        "en": "Sorts by this column, e.g. 2 or 2,2."
+      }
+    },
+    {
+      "id": "numeric",
+      "group": "tur",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Sayısal",
+        "en": "Numeric"
+      },
+      "help": {
+        "tr": "Satırları sayı değerine göre sıralar.",
+        "en": "Sorts lines by their numeric value."
+      }
+    },
+    {
+      "id": "human",
+      "group": "tur",
+      "short": "-h",
+      "place": "cluster",
+      "label": {
+        "tr": "İnsan okunur boyut",
+        "en": "Human numbers"
+      },
+      "help": {
+        "tr": "K, M, G gibi birimli sayıları karşılaştırır.",
+        "en": "Compares numbers with suffixes such as K, M and G."
+      }
+    },
+    {
+      "id": "output",
+      "group": "cikti",
+      "short": "-o",
+      "arg": "{{çıktı}}",
+      "place": "tail",
+      "label": {
+        "tr": "Dosyaya yaz",
+        "en": "Write to file"
+      },
+      "help": {
+        "tr": "Sonucu ekrana değil verilen dosyaya yazar.",
+        "en": "Writes the result to the given file instead of the screen."
+      },
+      "note": {
+        "tr": "Girdi dosyasıyla aynı ad verilebilir; sort önce okur.",
+        "en": "The same name as the input is allowed; sort reads it first."
+      }
+    },
+    {
+      "id": "file",
+      "group": "dosya",
+      "place": "tail",
+      "arg": "{{dosya}}",
+      "label": {
+        "tr": "Dosya",
+        "en": "File"
+      },
+      "help": {
+        "tr": "Sıralanacak dosya.",
+        "en": "File to sort."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "unique"
+      ],
+      "text": {
+        "tr": "-u, eşit sıralanan satırlar arasında yalnız ilkini tutar; -k ile yalnız belirli alana bakılır.",
+        "en": "-u keeps only the first of lines that sort as equal; with -k only that field is compared."
+      }
+    },
+    {
+      "unless": [
+        "file"
+      ],
+      "text": {
+        "tr": "Dosya verilmezse standart girdiden okur.",
+        "en": "Without a file it reads from standard input."
+      }
+    }
+  ],
+  "defaults": [
+    "unique",
+    "file"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Yinelenen satırları at",
+        "en": "Remove duplicate lines"
+      },
+      "help": {
+        "tr": "Satırları sıralar ve her birini bir kez yazar.",
+        "en": "Sorts the lines and prints each one only once."
+      },
+      "select": [
+        "unique",
+        "file"
+      ]
+    }
+  ]
+}

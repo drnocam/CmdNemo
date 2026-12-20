@@ -9,11 +9,14 @@ use std::{
 };
 
 use async_channel::Receiver;
+use cmd_builder_core::{CommandSpec, State};
 use gpui_kit::{Context, SharedString};
 
+use crate::backup::Backup;
+use crate::cards::{CardDetail, CardRun, Template};
 use crate::db::{
-    DeletedHistory, HistoryEntry, Op, SavedCommand, Search, SearchResult, SessionRow, Snapshot,
-    Store, TerminalRow,
+    DeletedHistory, HistoryEntry, Op, RestoreMode, Restored, SavedCommand, Search, SearchResult,
+    SessionRow, Snapshot, Store, TerminalRow,
 };
 use crate::i18n::tr;
 
@@ -21,6 +24,8 @@ pub struct Library {
     store: Store,
     categories: Vec<(String, usize)>,
     settings: HashMap<String, String>,
+    specs: Vec<CommandSpec>,
+    category_names: Vec<String>,
 }
 
 pub fn now() -> i64 {
@@ -35,7 +40,37 @@ impl Library {
             store,
             categories: snapshot.categories,
             settings: snapshot.settings.into_iter().collect(),
+            specs: with_builtins(snapshot.specs),
+            category_names: snapshot.category_names,
         }
+    }
+
+    // ---- Yedek ----
+
+    /// `everything` oturumları, geçmişi ve ayarları da katar.
+    pub fn export(&self, everything: bool) -> Receiver<anyhow::Result<Backup>> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::Export(everything, tx));
+        rx
+    }
+
+    /// Yanıt gelince [`Self::restored`] çağrılmalı.
+    pub fn restore(
+        &mut self,
+        backup: Backup,
+        mode: RestoreMode,
+    ) -> Receiver<anyhow::Result<Restored>> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::Restore(Box::new(backup), mode, tx));
+        rx
+    }
+
+    /// Geri yüklenen komutları bellekteki özete alır.
+    pub fn restored(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
+        self.categories = snapshot.categories;
+        self.category_names = snapshot.category_names;
+        self.specs = with_builtins(snapshot.specs);
+        cx.notify();
     }
 
     /// Arama sonucu, veritabanı kuyruğu işlenince gelir.
@@ -50,16 +85,137 @@ impl Library {
         self.categories.clone()
     }
 
-    /// Komutu ekler ya da günceller. Kimliği 0 olan kayıt yenidir.
-    pub fn save(&mut self, command: SavedCommand, cx: &mut Context<Self>) {
-        self.store.send(Op::PutCommand(command));
+    // ---- Kartlar ----
+
+    /// Kart, şablonları ve son komutları; kart yoksa `None`.
+    pub fn load_card(&self, id: i64) -> Receiver<Option<CardDetail>> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::LoadCard(id, tx));
+        rx
+    }
+
+    /// Kartı ekler (kimliği 0) ya da başlık/açıklama/etiket/tanımını günceller.
+    /// `templates` verilen sırayla karta eklenir. Kartın kimliği kanalda döner.
+    pub fn save_card(
+        &mut self,
+        card: SavedCommand,
+        templates: Vec<Template>,
+        cx: &mut Context<Self>,
+    ) -> Receiver<i64> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::PutCard(card, templates, tx));
+        self.refresh_categories(cx);
+        cx.notify();
+        rx
+    }
+
+    /// Silinen kart, geri almak için kanalda döner.
+    pub fn delete_card(&mut self, id: i64, cx: &mut Context<Self>) -> Receiver<CardDetail> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::DeleteCard(id, tx));
+        self.refresh_categories(cx);
+        cx.notify();
+        rx
+    }
+
+    pub fn restore_card(&mut self, detail: CardDetail, cx: &mut Context<Self>) {
+        self.store.send(Op::RestoreCard(detail));
         self.refresh_categories(cx);
         cx.notify();
     }
 
-    pub fn delete(&mut self, id: i64, cx: &mut Context<Self>) {
-        self.store.send(Op::DeleteCommand(id));
-        self.refresh_categories(cx);
+    /// Yeni şablon (kimliği 0) kartın en üstüne eklenir; kimliği kanalda döner.
+    pub fn put_template(&mut self, template: Template, cx: &mut Context<Self>) -> Receiver<i64> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::PutTemplate(template, tx));
+        cx.notify();
+        rx
+    }
+
+    pub fn delete_template(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.store.send(Op::DeleteTemplate(id));
+        cx.notify();
+    }
+
+    /// Şablonların yeni sırası (kimlikler, üstten alta). Gecikmeli yazılır.
+    pub fn order_templates(&mut self, ids: Vec<i64>, cx: &mut Context<Self>) {
+        self.store.send(Op::OrderTemplates(ids));
+        cx.notify();
+    }
+
+    /// Kartın son komutlarına ekler; aynı komut yinelenmez, en üste çıkar. Gecikmeli yazılır.
+    pub fn record_run(&mut self, card_id: i64, run: CardRun, cx: &mut Context<Self>) {
+        self.store.send(Op::RecordRun(card_id, run));
+        cx.notify();
+    }
+
+    pub fn clear_runs(&mut self, card_id: i64, cx: &mut Context<Self>) {
+        self.store.send(Op::ClearRuns(card_id));
+        cx.notify();
+    }
+
+    /// Oluşturucunun son durumunu saklar. Gecikmeli yazılır.
+    pub fn put_state(&mut self, card_id: i64, state: &State) {
+        let json = serde_json::to_string(state).unwrap_or_default();
+        self.store.send(Op::PutState(card_id, json));
+    }
+
+    // ---- Parametrik tanımlar ve kategoriler ----
+
+    pub fn specs(&self) -> &[CommandSpec] {
+        &self.specs
+    }
+
+    pub fn spec(&self, id: &str) -> Option<&CommandSpec> {
+        self.specs.iter().find(|spec| spec.id == id)
+    }
+
+    /// Tanımı ekler ya da aynı kimlikli olanın yerine koyar.
+    /// Boş kimlik üretir: `base`, doluysa `base-2`, `base-3`…
+    pub fn fresh_spec_id(&self, base: &str) -> String {
+        let mut id = base.to_string();
+        let mut n = 2;
+        while self.spec(&id).is_some() {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        id
+    }
+
+    pub fn save_spec(&mut self, spec: CommandSpec, cx: &mut Context<Self>) {
+        self.store
+            .send(Op::PutSpec(spec.id.clone(), spec.to_json()));
+        match self.specs.iter_mut().find(|slot| slot.id == spec.id) {
+            Some(slot) => *slot = spec,
+            None => self.specs.push(spec),
+        }
+        cx.notify();
+    }
+
+    /// Veritabanındaki kaydı siler. Yerleşiğin üzerine yazılmışsa yerleşik geri gelir.
+    pub fn delete_spec(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.store.send(Op::DeleteSpec(id.to_string()));
+        match cmd_builder_core::builtin_specs()
+            .into_iter()
+            .find(|spec| spec.id == id)
+        {
+            Some(builtin) => match self.specs.iter_mut().find(|slot| slot.id == id) {
+                Some(slot) => *slot = builtin,
+                None => self.specs.push(builtin),
+            },
+            None => self.specs.retain(|spec| spec.id != id),
+        }
+        cx.notify();
+    }
+
+    /// Kullanıcının tanımladığı kategoriler, kendi sırasıyla.
+    pub fn category_names(&self) -> &[String] {
+        &self.category_names
+    }
+
+    pub fn set_category_names(&mut self, names: Vec<String>, cx: &mut Context<Self>) {
+        self.store.send(Op::SetCategories(names.clone()));
+        self.category_names = names;
         cx.notify();
     }
 
@@ -190,6 +346,18 @@ impl Library {
     pub fn flush(&mut self) {
         self.store.flush();
     }
+}
+
+/// Yerleşik tanımlar; veritabanındaki aynı kimlikli tanım onların yerine geçer.
+fn with_builtins(stored: Vec<CommandSpec>) -> Vec<CommandSpec> {
+    let mut specs = cmd_builder_core::builtin_specs();
+    for spec in stored {
+        match specs.iter_mut().find(|slot| slot.id == spec.id) {
+            Some(slot) => *slot = spec,
+            None => specs.push(spec),
+        }
+    }
+    specs
 }
 
 /// "3 dk önce" biçiminde kısa süre.

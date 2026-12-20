@@ -1,0 +1,257 @@
+{
+  "id": "diff",
+  "program": "diff",
+  "name": "diff",
+  "help": {
+    "tr": "İki dosya ya da klasör arasındaki farkları gösterir.",
+    "en": "Shows the differences between two files or folders."
+  },
+  "tags": [
+    "diff",
+    "karşılaştır",
+    "fark",
+    "dosya",
+    "klasör",
+    "yama",
+    "compare",
+    "difference",
+    "patch",
+    "folder"
+  ],
+  "category": "Metin",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "bicim",
+      "label": {
+        "tr": "Çıktı biçimi",
+        "en": "Output format"
+      },
+      "select": "one"
+    },
+    {
+      "id": "kapsam",
+      "label": {
+        "tr": "Kapsam",
+        "en": "Scope"
+      }
+    },
+    {
+      "id": "gorunum",
+      "label": {
+        "tr": "Görünüm",
+        "en": "View"
+      }
+    },
+    {
+      "id": "dosyalar",
+      "label": {
+        "tr": "Karşılaştırılacaklar",
+        "en": "Compared items"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "unified",
+      "group": "bicim",
+      "short": "-u",
+      "place": "cluster",
+      "label": {
+        "tr": "Birleşik biçim",
+        "en": "Unified"
+      },
+      "help": {
+        "tr": "Farkları + ve - satırlarıyla, bağlam satırlarıyla gösterir.",
+        "en": "Shows differences with + and - lines and context lines."
+      }
+    },
+    {
+      "id": "recursive",
+      "group": "kapsam",
+      "short": "-r",
+      "place": "cluster",
+      "label": {
+        "tr": "Alt klasörler",
+        "en": "Recursive"
+      },
+      "help": {
+        "tr": "Klasörleri ve alt klasörleri karşılaştırır.",
+        "en": "Compares folders and their subfolders."
+      }
+    },
+    {
+      "id": "brief",
+      "group": "bicim",
+      "short": "-q",
+      "place": "cluster",
+      "label": {
+        "tr": "Yalnız farklılık",
+        "en": "Brief"
+      },
+      "help": {
+        "tr": "Farkları yazmaz; yalnız farklı olan dosyaları ya da klasörleri listeler.",
+        "en": "Does not print differences; only lists files or folders that differ."
+      }
+    },
+    {
+      "id": "side_by_side",
+      "group": "bicim",
+      "short": "-y",
+      "place": "cluster",
+      "label": {
+        "tr": "Yan yana",
+        "en": "Side by side"
+      },
+      "help": {
+        "tr": "İki dosyayı iki sütunda yan yana gösterir.",
+        "en": "Shows the two files in two columns side by side."
+      }
+    },
+    {
+      "id": "ignore_case",
+      "group": "kapsam",
+      "short": "-i",
+      "place": "cluster",
+      "label": {
+        "tr": "Büyük/küçük harf ayırma",
+        "en": "Ignore case"
+      },
+      "help": {
+        "tr": "Büyük küçük harf farkını yok sayar.",
+        "en": "Ignores case differences."
+      }
+    },
+    {
+      "id": "ignore_space",
+      "group": "kapsam",
+      "short": "-w",
+      "place": "cluster",
+      "label": {
+        "tr": "Boşlukları yok say",
+        "en": "Ignore spaces"
+      },
+      "help": {
+        "tr": "Tüm boşlukları yok sayar.",
+        "en": "Ignores all white space."
+      }
+    },
+    {
+      "id": "suppress",
+      "group": "gorunum",
+      "long": "--suppress-common-lines",
+      "place": "middle",
+      "label": {
+        "tr": "Ortak satırları gizle",
+        "en": "Hide common lines"
+      },
+      "help": {
+        "tr": "Yan yana görünümde yalnız farklı satırları gösterir.",
+        "en": "In side-by-side view, shows only the lines that differ."
+      }
+    },
+    {
+      "id": "left",
+      "group": "dosyalar",
+      "place": "tail",
+      "arg": "{{eski}}",
+      "label": {
+        "tr": "Eski",
+        "en": "Old"
+      },
+      "help": {
+        "tr": "Karşılaştırmanın solundaki dosya ya da klasör.",
+        "en": "File or folder on the left of the comparison."
+      }
+    },
+    {
+      "id": "right",
+      "group": "dosyalar",
+      "place": "tail",
+      "arg": "{{yeni}}",
+      "label": {
+        "tr": "Yeni",
+        "en": "New"
+      },
+      "help": {
+        "tr": "Karşılaştırmanın sağındaki dosya ya da klasör.",
+        "en": "File or folder on the right of the comparison."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "unified",
+        "brief"
+      ],
+      "disable": [
+        "suppress"
+      ],
+      "reason": {
+        "tr": "Ortak satırları gizleme yalnız yan yana görünümde çalışır.",
+        "en": "Hiding common lines only works in side-by-side view."
+      }
+    }
+  ],
+  "warnings": [],
+  "defaults": [
+    "unified",
+    "left",
+    "right"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "İki dosyayı karşılaştır",
+        "en": "Compare two files"
+      },
+      "help": {
+        "tr": "Dosyalar arasındaki farkları + ve - satırlarıyla gösterir. Klasörler için -r ekle.",
+        "en": "Shows the differences with + and - lines."
+      },
+      "select": [
+        "unified",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Klasörleri karşılaştır",
+        "en": "Compare two folders"
+      },
+      "help": {
+        "tr": "İki klasörde farklı olan ya da yalnız birinde bulunan dosyaları listeler.",
+        "en": "Lists files that differ or exist in only one folder."
+      },
+      "select": [
+        "recursive",
+        "brief",
+        "left",
+        "right"
+      ],
+      "values": {
+        "eski": "{{klasör1}}",
+        "yeni": "{{klasör2}}"
+      }
+    },
+    {
+      "name": {
+        "tr": "Yan yana karşılaştır",
+        "en": "Side-by-side compare"
+      },
+      "help": {
+        "tr": "Yalnız farklı satırları iki sütunda gösterir.",
+        "en": "Shows only the differing lines in two columns."
+      },
+      "select": [
+        "side_by_side",
+        "suppress",
+        "left",
+        "right"
+      ]
+    }
+  ]
+}

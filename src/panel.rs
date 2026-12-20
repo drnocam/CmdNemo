@@ -1,22 +1,24 @@
 //! Sağ panel: kayıtlı komutlar ve geçmiş üzerinde veritabanı aramaları,
-//! süzgeçler ve üzerine gelinen/tıklanan komutun açıklama kartı.
+//! süzgeçler ve satır düğmeleri. Kayıtlı komut oluşturucuda (builder) açılır,
+//! geçmiş komutu yalnız konsola yapıştırılır ya da çalıştırılır.
 //! Liste bellekte tutulmaz; her arama veritabanına sorgu olarak gider.
 
-use std::{cell::Cell, ops::Range, rc::Rc, time::Duration};
+use std::{cell::Cell, ops::Range, rc::Rc};
+
+use cmd_builder_core::Source;
 
 use async_channel::Receiver;
 use gpui_kit::{
     assets::IconName as Lucide,
     component::{
-        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariant, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
         notification::Notification,
         scroll::ScrollableElement as _,
         tab::{Tab, TabBar},
-        tag::Tag,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -24,6 +26,8 @@ use gpui_kit::{
 };
 
 use crate::{
+    builder::{self, SendCommand},
+    cards::{CardDetail, CardRun},
     db::{self, DeletedHistory, Hit, SavedCommand, Scope, Search, SearchResult},
     form, fuzzy,
     i18n::{Language, tr},
@@ -35,9 +39,6 @@ actions!(panel, [SelectNext, SelectPrevious, Dismiss]);
 
 const CONTEXT: &str = "CommandSearch";
 const ROW_HEIGHT: Pixels = px(54.);
-const CARD_WIDTH: Pixels = px(360.);
-const OPEN_DELAY: Duration = Duration::from_millis(350);
-const CLOSE_DELAY: Duration = Duration::from_millis(250);
 /// Geçmiş kapsamının kaydedildiği ayar anahtarı: "all" ya da "session".
 const HISTORY_SCOPE_KEY: &str = "history_scope";
 
@@ -87,15 +88,9 @@ enum Key {
     History(String),
 }
 
-struct Card {
-    key: Key,
-    /// Tıklanarak açıldıysa fare ayrılınca kapanmaz.
-    pinned: bool,
-}
-
 /// Silinen kaydı geri koymak için.
 enum Undo {
-    Saved(SavedCommand),
+    Card(Receiver<CardDetail>),
     History(Receiver<DeletedHistory>),
 }
 
@@ -114,8 +109,6 @@ pub struct CommandPanel {
     /// [kayıtlı, geçmiş] aramaları. Yeni arama eskisini düşürür.
     searches: [Option<Task<()>>; 2],
     selected: usize,
-    card: Option<Card>,
-    card_timer: Option<Task<()>>,
     scroll: UniformListScrollHandle,
     list_bounds: Rc<Cell<Bounds<Pixels>>>,
     _subscriptions: Vec<Subscription>,
@@ -135,14 +128,22 @@ impl CommandPanel {
             cx.subscribe_in(
                 &search,
                 window,
-                |this, _, event: &InputEvent, _, cx| match event {
+                |this, _, event: &InputEvent, window, cx| match event {
                     InputEvent::Change => {
                         this.refresh(cx);
                         this.select(0, cx);
                     }
                     InputEvent::PressEnter { secondary, .. } => {
-                        if let Some(key) = this.key_at(this.selected) {
-                            this.send(&key, *secondary, cx);
+                        let Some(key) = this.key_at(this.selected) else {
+                            return;
+                        };
+                        match key {
+                            // Enter: hazır kalıplar; Ctrl+Enter: son komut varsa onu çalıştır.
+                            Key::Saved(id) if *secondary && this.last_run_of(id).is_some() => {
+                                this.run_last(id, cx)
+                            }
+                            Key::Saved(id) => this.open_builder(id, window, cx),
+                            Key::History(_) => this.send(&key, *secondary, cx),
                         }
                     }
                     _ => {}
@@ -168,8 +169,6 @@ impl CommandPanel {
             history: None,
             searches: [None, None],
             selected: 0,
-            card: None,
-            card_timer: None,
             scroll: UniformListScrollHandle::new(),
             list_bounds: Rc::default(),
             _subscriptions: subscriptions,
@@ -180,13 +179,6 @@ impl CommandPanel {
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
         self.search.focus_handle(cx).focus(window, cx);
-    }
-
-    pub fn close_card(&mut self, cx: &mut Context<Self>) {
-        self.card_timer = None;
-        if self.card.take().is_some() {
-            cx.notify();
-        }
     }
 
     /// Açık oturumu bildirir. Aynı kimlik ve ad ise hiçbir şey yapılmaz.
@@ -222,7 +214,6 @@ impl CommandPanel {
         self.library.update(cx, |library, _| {
             library.set_setting(HISTORY_SCOPE_KEY, value)
         });
-        self.close_card(cx);
         self.refresh(cx);
         self.select(0, cx);
     }
@@ -291,11 +282,6 @@ impl CommandPanel {
     fn settle(&mut self, cx: &mut Context<Self>) {
         let count = self.hits().len();
         self.selected = self.selected.min(count.saturating_sub(1));
-        if let Some(card) = &self.card
-            && self.item(&card.key).is_none()
-        {
-            self.card = None;
-        }
         cx.notify();
     }
 
@@ -348,14 +334,10 @@ impl CommandPanel {
             (self.selected + count - 1) % count
         };
         self.select(ix, cx);
-        self.card_timer = None;
-        self.card = self.key_at(ix).map(|key| Card { key, pinned: false });
     }
 
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
-        if self.card.is_some() {
-            self.close_card(cx);
-        } else if !self.search.read(cx).value().is_empty() {
+        if !self.search.read(cx).value().is_empty() {
             self.search
                 .update(cx, |state, cx| state.set_value("", window, cx));
             self.refresh(cx);
@@ -366,7 +348,6 @@ impl CommandPanel {
 
     fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.mode = mode;
-        self.close_card(cx);
         self.select(0, cx);
     }
 
@@ -376,7 +357,6 @@ impl CommandPanel {
         let Some(hit) = self.item(key) else {
             return;
         };
-        self.close_card(cx);
         if let Key::Saved(id) = key {
             self.library
                 .update(cx, |library, cx| library.mark_used(*id, cx));
@@ -389,47 +369,52 @@ impl CommandPanel {
         });
     }
 
+    /// Çalıştırmadan konsola yapıştırır; panoya dokunmaz.
     fn copy(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(hit) = self.item(key) {
-            cx.write_to_clipboard(ClipboardItem::new_string(hit.command));
             window.push_notification(Notification::success(tr!("command.copied")), cx);
+            if let Key::Saved(id) = key {
+                self.record_card_run(*id, hit.command.clone(), true, cx);
+            }
+            cx.emit(PanelEvent::Send {
+                command: hit.command,
+                run: false,
+            });
         }
     }
 
     /// Yeni komut formu; `command` doluysa komut alanı onunla açılır.
     pub fn add(&mut self, command: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_card(cx);
         let category = match &self.saved_filter {
             db::SavedFilter::Category(name) if self.mode == Mode::Saved => name.clone(),
             _ => String::new(),
         };
-        let draft = SavedCommand {
-            command,
-            category,
-            ..Default::default()
-        };
+        let draft = form::Target::NewCard { command, category };
         form::open(self.library.clone(), draft, window, cx);
     }
 
     fn edit(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_card(cx);
         if let Some(hit) = self.item(&Key::Saved(id)) {
-            form::open(self.library.clone(), to_saved(&hit), window, cx);
+            form::open(
+                self.library.clone(),
+                form::Target::Card(to_saved(&hit)),
+                window,
+                cx,
+            );
         }
     }
 
     /// Hemen siler, bildirimden geri alınabilir.
     fn delete(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_card(cx);
-        let Some(hit) = self.item(key) else {
+        if self.item(key).is_none() {
             return;
-        };
+        }
         let (undo, text) = match key {
             Key::Saved(id) => {
-                let id = *id;
-                self.library
-                    .update(cx, |library, cx| library.delete(id, cx));
-                (Undo::Saved(to_saved(&hit)), tr!("command.deleted"))
+                let rx = self
+                    .library
+                    .update(cx, |library, cx| library.delete_card(*id, cx));
+                (Undo::Card(rx), tr!("command.deleted"))
             }
             Key::History(command) => {
                 let rx = self
@@ -450,9 +435,16 @@ impl CommandPanel {
                         .outline()
                         .on_click(cx.listener(move |note, _, window, cx| {
                             match &*undo {
-                                Undo::Saved(command) => {
-                                    let command = command.clone();
-                                    library.update(cx, |library, cx| library.save(command, cx));
+                                Undo::Card(rx) => {
+                                    let (rx, library) = (rx.clone(), library.clone());
+                                    cx.spawn(async move |_, cx| {
+                                        if let Ok(detail) = rx.recv().await {
+                                            library.update(cx, |library, cx| {
+                                                library.restore_card(detail, cx)
+                                            });
+                                        }
+                                    })
+                                    .detach();
                                 }
                                 Undo::History(rx) => {
                                     let (rx, library) = (rx.clone(), library.clone());
@@ -533,74 +525,88 @@ impl CommandPanel {
 
     // ---- Kart ----
 
-    fn schedule_card(&mut self, card: Option<Card>, delay: Duration, cx: &mut Context<Self>) {
-        self.card_timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(delay).await;
-            let _ = this.update(cx, |this, cx| {
-                this.card = card;
-                cx.notify();
-            });
-        }));
+    /// Builder'ı hazır kalıplar sekmesiyle açar; komutlar bu panelin konsoluna gider.
+    fn open_builder(&self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let panel = cx.weak_entity();
+        let send: SendCommand = Rc::new(
+            move |command: String, run: bool, _: &mut Window, cx: &mut App| {
+                // Yer tutuculu komut hiçbir zaman çalıştırılmaz.
+                let run = run && !template::has_fields(&command);
+                let _ = panel.update(cx, |_, cx| cx.emit(PanelEvent::Send { command, run }));
+            },
+        );
+        builder::open(self.library.clone(), id, send, window, cx);
     }
 
-    fn on_row_hover(&mut self, key: Key, hovered: bool, cx: &mut Context<Self>) {
-        let open = match &self.card {
-            Some(card) if card.pinned => return,
-            card => card.is_some(),
+    /// Kayıtlı komutun son çalıştırılan komutu.
+    fn last_run_of(&self, id: i64) -> Option<String> {
+        self.item(&Key::Saved(id)).and_then(|hit| hit.last_run)
+    }
+
+    /// Son komutu konsola yollar; yer tutuculu komut yalnız yapıştırılır.
+    fn run_last(&mut self, id: i64, cx: &mut Context<Self>) {
+        let Some(command) = self.last_run_of(id) else {
+            return;
         };
-        let card = Card { key, pinned: false };
-        match (hovered, open) {
-            (true, true) => {
-                self.card_timer = None;
-                self.card = Some(card);
-                cx.notify();
-            }
-            (true, false) => self.schedule_card(Some(card), OPEN_DELAY, cx),
-            (false, true) => self.schedule_card(None, CLOSE_DELAY, cx),
-            (false, false) => self.card_timer = None,
-        }
+        self.record_card_run(id, command.clone(), false, cx);
+        self.library
+            .update(cx, |library, cx| library.mark_used(id, cx));
+        let run = !template::has_fields(&command);
+        cx.emit(PanelEvent::Send { command, run });
     }
 
-    fn on_card_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
-        if hovered {
-            self.card_timer = None;
-        } else if self.card.as_ref().is_some_and(|card| !card.pinned) {
-            self.schedule_card(None, CLOSE_DELAY, cx);
-        }
+    /// Kartın son komutlarına yazar. Komutun kaynağı kartta aranır; bulunamazsa düz sayılır.
+    fn record_card_run(&self, id: i64, command: String, copied: bool, cx: &mut Context<Self>) {
+        let rx = self.library.read(cx).load_card(id);
+        let library = self.library.clone();
+        cx.spawn(async move |_, cx| {
+            let source = match rx.recv().await {
+                Ok(Some(detail)) => source_of(&detail, &command),
+                _ => Source::Plain,
+            };
+            let run = CardRun {
+                command,
+                source,
+                last_used: now(),
+                copied,
+            };
+            library.update(cx, |library, cx| library.record_run(id, run, cx));
+        })
+        .detach();
     }
 
-    fn on_row_click(&mut self, ix: usize, key: Key, cx: &mut Context<Self>) {
+    /// Kayıtlı satırda builder'ın hazır kalıpları açılır; geçmiş satırı yalnız seçilir.
+    fn on_row_click(&mut self, ix: usize, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         self.selected = ix;
-        self.card_timer = None;
-        self.card = match &self.card {
-            Some(card) if card.pinned && card.key == key => None,
-            _ => Some(Card { key, pinned: true }),
-        };
         cx.notify();
+        if let Key::Saved(id) = key {
+            self.open_builder(id, window, cx);
+        }
     }
 
-    /// Kartın sağ üst köşesi: panelin hemen solunda, satırla aynı hizada.
-    fn card_position(&self, key: &Key) -> Point<Pixels> {
-        let bounds = self.list_bounds.get();
-        let ix = (0..self.hits().len()).find(|ix| self.key_at(*ix).as_ref() == Some(key));
-        let offset = self.scroll.0.borrow().base_handle.offset().y;
-        let y = bounds.top() + offset + ROW_HEIGHT * ix.unwrap_or(0) as f32;
-        point(
-            bounds.left() - px(6.),
-            y.clamp(bounds.top(), bounds.bottom().max(bounds.top())),
-        )
+    /// Sağ tık menüsü ve satır düğmelerinin ortak eylemleri.
+    fn act(&mut self, key: &Key, action: RowAction, window: &mut Window, cx: &mut Context<Self>) {
+        match (action, key) {
+            (RowAction::ChooseRun, Key::Saved(id)) => self.open_builder(*id, window, cx),
+            (RowAction::RunLast, Key::Saved(id)) => self.run_last(*id, cx),
+            (RowAction::Paste, _) => self.send(key, false, cx),
+            (RowAction::Run, _) => self.send(key, true, cx),
+            (RowAction::Favorite, Key::Saved(id)) => {
+                let id = *id;
+                self.library
+                    .update(cx, |library, cx| library.toggle_favorite(id, cx));
+            }
+            (RowAction::Keep, Key::History(command)) => self.add(command.clone(), window, cx),
+            (RowAction::Edit, Key::Saved(id)) => self.edit(*id, window, cx),
+            (RowAction::Delete, _) => self.delete(key, window, cx),
+            _ => {}
+        }
     }
 
     // ---- Çizim ----
 
-    /// Satır ve kartta ortak yapıştır/çalıştır düğmeleri.
-    fn send_button(
-        &self,
-        id: &'static str,
-        key: &Key,
-        run: bool,
-        cx: &mut Context<Self>,
-    ) -> Button {
+    /// Geçmiş satırlarındaki yapıştır/çalıştır düğmeleri.
+    fn send_button(&self, id: &'static str, key: &Key, run: bool, cx: &Context<Self>) -> Button {
         let key = key.clone();
         Button::new(id)
             .icon(if run {
@@ -648,7 +654,6 @@ impl CommandPanel {
             StyledText::new(shown.to_string()).with_highlights(combine_highlights(matched, fields))
         };
         let mono = theme.mono_font_family.clone();
-        let fields = template::has_fields(&hit.command);
         let (primary, secondary) = match self.mode {
             Mode::Saved => (
                 h_flex()
@@ -684,9 +689,9 @@ impl CommandPanel {
             ),
         };
         let selected = ix == self.selected;
-        let in_card = self.card.as_ref().is_some_and(|card| card.key == key);
-        let (hover_key, click_key) = (key.clone(), key.clone());
-        let saved = hit.id.is_some();
+        let row_actions = self.row_actions(&hit, &key, cx);
+        let click_key = key.clone();
+        let panel = cx.entity();
 
         Some(
             h_flex()
@@ -701,7 +706,6 @@ impl CommandPanel {
                 .when(selected, |el| {
                     el.bg(theme.list_active).border_color(theme.primary)
                 })
-                .when(in_card && !selected, |el| el.bg(theme.list_hover))
                 .hover(|el| el.bg(theme.list_hover))
                 .cursor_pointer()
                 .child(
@@ -712,273 +716,93 @@ impl CommandPanel {
                         .child(primary)
                         .child(secondary.text_xs().text_color(cx.theme().muted_foreground)),
                 )
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .when(!saved, |el| {
-                            let command = hit.command.clone();
-                            el.child(
-                                Button::new("keep")
-                                    .icon(Lucide::BookmarkPlus)
-                                    .ghost()
-                                    .small()
-                                    .tooltip(tr!("command.keep"))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        cx.stop_propagation();
-                                        this.add(command.clone(), window, cx);
-                                    })),
-                            )
-                        })
-                        .child(
-                            self.send_button("paste", &key, false, cx)
-                                .ghost()
-                                .small()
-                                .tooltip(if fields {
-                                    tr!("command.paste_fields")
-                                } else {
-                                    tr!("command.paste_hint")
-                                }),
-                        )
-                        .when(!fields, |el| {
-                            el.child(
-                                self.send_button("run", &key, true, cx)
-                                    .ghost()
-                                    .small()
-                                    .tooltip(tr!("command.run_hint")),
-                            )
-                        }),
-                )
-                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                    this.on_row_hover(hover_key.clone(), *hovered, cx)
+                .child(row_actions)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.on_row_click(ix, click_key.clone(), window, cx)
                 }))
-                .on_click(
-                    cx.listener(move |this, _, _, cx| this.on_row_click(ix, click_key.clone(), cx)),
-                )
+                .context_menu(move |menu, _, _| row_menu(menu, &panel, &key, &hit))
                 .into_any_element(),
         )
     }
 
-    fn render_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let card = self.card.as_ref()?;
-        let hit = self.item(&card.key)?;
-        let key = card.key.clone();
-        let position = self.card_position(&key);
+    /// Satırın sağındaki düğmeler. Kayıtlı: kopyala, en sağda son komutu çalıştır.
+    /// Geçmiş: kaydedilmemişse kaydet; yapıştır ve çalıştır.
+    fn row_actions(&self, hit: &Hit, key: &Key, cx: &Context<Self>) -> AnyElement {
         let fields = template::has_fields(&hit.command);
-        let run = self.send_button("card-run", &key, true, cx);
-        let paste = self.send_button("card-paste", &key, false, cx);
-        let fill = self.send_button("card-fill", &key, false, cx);
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
-        let list_bounds = self.list_bounds.clone();
-        let (copy_key, delete_key) = (key.clone(), key.clone());
-        let saved = hit.id.is_some();
-        let title: SharedString = if saved {
-            hit.title.clone().into()
-        } else {
-            tr!("command.from_history")
-        };
-
-        let header = h_flex()
-            .gap_2()
-            .items_start()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
-            )
-            .when_some(
-                match key {
-                    Key::Saved(id) => Some(id),
-                    Key::History(_) => None,
-                },
-                |el, id| {
-                    el.child(
-                        Button::new("favorite")
-                            .ghost()
-                            .xsmall()
-                            .icon(if hit.favorite {
-                                Icon::new(IconName::StarFill).text_color(theme.warning)
-                            } else {
-                                Icon::new(IconName::Star)
-                            })
-                            .tooltip(if hit.favorite {
-                                tr!("command.unfavorite")
-                            } else {
-                                tr!("command.favorite")
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.library
-                                    .update(cx, |library, cx| library.toggle_favorite(id, cx));
-                            })),
-                    )
-                },
-            );
-
-        let description = if hit.description.is_empty() {
-            div().text_color(muted).child(tr!("command.no_description"))
-        } else {
-            div().child(hit.description.clone())
-        };
-
-        let main = if fields {
-            fill.primary()
-                .small()
-                .label(tr!("command.paste_and_fill"))
+        let row = h_flex().flex_none().gap_0p5();
+        match key {
+            Key::Saved(id) => {
+                let (id, key) = (*id, key.clone());
+                let last = hit.last_run.is_some();
+                row.child(
+                    Button::new("copy")
+                        .icon(IconName::Copy)
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("command.copy"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.copy(&key, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("run-last")
+                        .icon(if last {
+                            Icon::new(Lucide::Play).text_color(cx.theme().success)
+                        } else {
+                            Icon::new(Lucide::Play)
+                        })
+                        .ghost()
+                        .small()
+                        .disabled(!last)
+                        .tooltip(if last {
+                            tr!("command.run_last")
+                        } else {
+                            tr!("command.run_last_none")
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.run_last(id, cx);
+                        })),
+                )
                 .into_any_element()
-        } else {
-            run.icon(Lucide::Play)
-                .primary()
-                .small()
-                .label(tr!("command.run"))
-                .into_any_element()
-        };
-        let actions = h_flex()
-            .gap_1()
-            .child(main)
-            .when(!fields, |el| {
-                el.child(paste.outline().small().label(tr!("command.paste")))
-            })
-            .child(div().flex_1())
-            .child(
-                Button::new("card-copy")
-                    .icon(IconName::Copy)
-                    .ghost()
-                    .small()
-                    .tooltip(tr!("command.copy"))
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.copy(&copy_key, window, cx)),
-                    ),
-            )
-            .map(|el| match &key {
-                Key::Saved(id) => {
-                    let id = *id;
+            }
+            Key::History(command) => {
+                let (command, key) = (command.clone(), key.clone());
+                row.when(hit.id.is_none(), |el| {
                     el.child(
-                        Button::new("card-edit")
-                            .icon(Lucide::Pencil)
-                            .ghost()
-                            .small()
-                            .tooltip(tr!("command.edit"))
-                            .on_click(
-                                cx.listener(move |this, _, window, cx| this.edit(id, window, cx)),
-                            ),
-                    )
-                }
-                Key::History(command) if !saved => {
-                    let command = command.clone();
-                    el.child(
-                        Button::new("card-keep")
+                        Button::new("keep")
                             .icon(Lucide::BookmarkPlus)
                             .ghost()
                             .small()
                             .tooltip(tr!("command.keep"))
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.add(command.clone(), window, cx)
+                                cx.stop_propagation();
+                                this.add(command.clone(), window, cx);
                             })),
                     )
-                }
-                Key::History(_) => el,
-            })
-            .child(
-                Button::new("card-delete")
-                    .icon(Lucide::Trash)
-                    .ghost()
-                    .small()
-                    .tooltip(tr!("command.delete"))
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| {
-                            this.delete(&delete_key, window, cx)
+                })
+                .child(
+                    self.send_button("paste", &key, false, cx)
+                        .ghost()
+                        .small()
+                        .tooltip(if fields {
+                            tr!("command.paste_fields")
+                        } else {
+                            tr!("command.paste_hint")
                         }),
-                    ),
-            );
-
-        let command = div()
-            .id("card-command")
-            .max_h(px(140.))
-            .overflow_y_scroll()
-            .p_2()
-            .rounded(theme.radius)
-            .bg(theme.muted)
-            .font_family(theme.mono_font_family.clone())
-            .text_xs()
-            .child(
-                StyledText::new(hit.command.clone()).with_highlights(
-                    template::fields(&hit.command)
-                        .into_iter()
-                        .map(|range| (range, field_style(cx))),
-                ),
-            );
-        let fill_hint = fields.then(|| {
-            let names = template::names(&hit.command).join(", ");
-            div()
-                .text_xs()
-                .text_color(muted)
-                .child(tr!("command.fill_hint", names = names))
-        });
-        let tags = db::tags(&hit.category);
-        let tags = (!tags.is_empty()).then(|| {
-            h_flex().flex_wrap().gap_1().children(
-                tags.into_iter()
-                    .map(|tag| Tag::secondary().small().child(tag.to_string())),
-            )
-        });
-        let usage_line = div().text_xs().text_color(muted).child(usage(&hit));
-
-        Some(
-            deferred(
-                anchored()
-                    .position(position)
-                    .anchor(Anchor::TopRight)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(
-                        v_flex()
-                            .id("command-card")
-                            .test_support()
-                            .occlude()
-                            .w(CARD_WIDTH)
-                            .p_3()
-                            .gap_3()
-                            .text_sm()
-                            .bg(theme.popover)
-                            .text_color(theme.popover_foreground)
-                            .border_1()
-                            .border_color(if card.pinned {
-                                theme.primary
-                            } else {
-                                theme.border
-                            })
-                            .rounded(theme.radius_lg)
-                            .shadow_lg()
-                            .child(header)
-                            .children(tags)
-                            .child(command)
-                            .children(fill_hint)
-                            .child(
-                                div()
-                                    .id("card-description")
-                                    .max_h(px(220.))
-                                    .overflow_y_scroll()
-                                    .child(description),
-                            )
-                            .child(usage_line)
-                            .child(actions)
-                            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                                this.on_card_hover(*hovered, cx)
-                            }))
-                            .on_mouse_down_out(cx.listener(
-                                move |this, event: &MouseDownEvent, _, cx| {
-                                    // Satıra tıklamayı satırın kendisi ele alır.
-                                    if !list_bounds.get().contains(&event.position) {
-                                        this.close_card(cx);
-                                    }
-                                },
-                            )),
-                    ),
-            )
-            .with_priority(1)
-            .into_any_element(),
-        )
+                )
+                .when(!fields, |el| {
+                    el.child(
+                        self.send_button("run", &key, true, cx)
+                            .ghost()
+                            .small()
+                            .tooltip(tr!("command.run_hint")),
+                    )
+                })
+                .into_any_element()
+            }
+        }
     }
 
     fn chip(
@@ -995,7 +819,6 @@ impl CommandPanel {
             .map(|b| if active { b.primary() } else { b.outline() })
             .on_click(cx.listener(move |this, _, _, cx| {
                 apply(this);
-                this.close_card(cx);
                 this.refresh(cx);
                 this.select(0, cx);
             }))
@@ -1153,6 +976,77 @@ impl CommandPanel {
     }
 }
 
+/// Satır eylemleri: sağ tık menüsü ve düğmeler aynı eylemleri kullanır.
+#[derive(Clone, Copy)]
+enum RowAction {
+    ChooseRun,
+    RunLast,
+    Paste,
+    Run,
+    Favorite,
+    Keep,
+    Edit,
+    Delete,
+}
+
+/// Menü öğesi; tıklanınca panelde `act` çalışır.
+fn menu_item(
+    panel: &Entity<CommandPanel>,
+    key: &Key,
+    action: RowAction,
+    label: SharedString,
+) -> PopupMenuItem {
+    let (panel, key) = (panel.clone(), key.clone());
+    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+        panel.update(cx, |this, cx| this.act(&key, action, window, cx));
+    })
+}
+
+/// Sağ tık menüsü. Kayıtlı ve geçmiş komutlar için ayrı öğeler.
+fn row_menu(menu: PopupMenu, panel: &Entity<CommandPanel>, key: &Key, hit: &Hit) -> PopupMenu {
+    let item = |action, label: SharedString| menu_item(panel, key, action, label);
+    match key {
+        Key::Saved(_) => menu
+            .item(item(RowAction::ChooseRun, tr!("command.choose_run")))
+            .item(
+                item(RowAction::RunLast, tr!("command.run_last")).disabled(hit.last_run.is_none()),
+            )
+            .item(item(RowAction::Paste, tr!("command.paste_console")))
+            .item(item(
+                RowAction::Favorite,
+                if hit.favorite {
+                    tr!("command.unfavorite")
+                } else {
+                    tr!("command.favorite")
+                },
+            ))
+            .item(item(RowAction::Edit, tr!("command.edit")))
+            .item(item(RowAction::Delete, tr!("command.delete"))),
+        Key::History(_) => menu
+            .item(item(RowAction::Run, tr!("command.run")))
+            .item(item(RowAction::Paste, tr!("command.paste_console")))
+            .item(item(RowAction::Keep, tr!("command.keep")))
+            .item(item(RowAction::Delete, tr!("command.delete"))),
+    }
+}
+
+/// Komutun kaynağı: önce kartın son çalıştırdıklarında, sonra şablonlarında aranır.
+fn source_of(detail: &CardDetail, command: &str) -> Source {
+    detail
+        .runs
+        .iter()
+        .find(|run| run.command == command)
+        .map(|run| run.source.clone())
+        .or_else(|| {
+            detail
+                .templates
+                .iter()
+                .find(|item| item.command == command)
+                .map(|item| item.source.clone())
+        })
+        .unwrap_or_default()
+}
+
 fn to_saved(hit: &Hit) -> SavedCommand {
     SavedCommand {
         id: hit.id.unwrap_or_default(),
@@ -1163,6 +1057,8 @@ fn to_saved(hit: &Hit) -> SavedCommand {
         favorite: hit.favorite,
         use_count: hit.use_count,
         last_used: hit.last_used,
+        spec: hit.spec.clone(),
+        ..Default::default()
     }
 }
 
@@ -1349,6 +1245,5 @@ impl Render for CommandPanel {
                     .text_color(cx.theme().muted_foreground)
                     .child(text)
             }))
-            .children(self.render_card(cx))
     }
 }

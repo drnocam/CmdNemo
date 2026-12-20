@@ -1,0 +1,275 @@
+{
+  "id": "grep",
+  "program": "grep",
+  "name": "grep",
+  "help": {
+    "tr": "Dosyaların içinde metin ya da desen arar ve eşleşen satırları gösterir.",
+    "en": "Searches files for text or a pattern and shows the matching lines."
+  },
+  "tags": [
+    "grep",
+    "ara",
+    "metin",
+    "desen",
+    "düzenli ifade",
+    "satır",
+    "search",
+    "text",
+    "pattern",
+    "regex"
+  ],
+  "category": "Dosya",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "desen",
+      "label": {
+        "tr": "Desen türü",
+        "en": "Pattern type"
+      },
+      "select": "one"
+    },
+    {
+      "id": "cikti",
+      "label": {
+        "tr": "Çıktı",
+        "en": "Output"
+      }
+    },
+    {
+      "id": "secim",
+      "label": {
+        "tr": "Seçim",
+        "en": "Matching"
+      }
+    },
+    {
+      "id": "yer",
+      "label": {
+        "tr": "Aranan",
+        "en": "Search"
+      },
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "id": "recursive",
+      "group": "secim",
+      "short": "-r",
+      "place": "cluster",
+      "label": {
+        "tr": "Alt klasörler",
+        "en": "Subfolders"
+      },
+      "help": {
+        "tr": "Klasörlerin içine girer ve tüm dosyalarda arar.",
+        "en": "Enters folders and searches all files in them."
+      }
+    },
+    {
+      "id": "line",
+      "group": "cikti",
+      "short": "-n",
+      "place": "cluster",
+      "label": {
+        "tr": "Satır numarası",
+        "en": "Line number"
+      },
+      "help": {
+        "tr": "Her eşleşen satırın numarasını yazar.",
+        "en": "Prints the number of each matching line."
+      }
+    },
+    {
+      "id": "ignore_case",
+      "group": "secim",
+      "short": "-i",
+      "place": "cluster",
+      "label": {
+        "tr": "Büyük/küçük harf ayırma",
+        "en": "Ignore case"
+      },
+      "help": {
+        "tr": "Büyük ve küçük harf farkını yok sayar.",
+        "en": "Ignores the difference between upper and lower case."
+      }
+    },
+    {
+      "id": "invert",
+      "group": "secim",
+      "short": "-v",
+      "place": "cluster",
+      "label": {
+        "tr": "Eşleşmeyenler",
+        "en": "Invert match"
+      },
+      "help": {
+        "tr": "Desene uymayan satırları gösterir.",
+        "en": "Shows the lines that do not match the pattern."
+      }
+    },
+    {
+      "id": "word",
+      "group": "secim",
+      "short": "-w",
+      "place": "cluster",
+      "label": {
+        "tr": "Tam sözcük",
+        "en": "Whole word"
+      },
+      "help": {
+        "tr": "Yalnız tam sözcük olarak eşleşenleri gösterir.",
+        "en": "Shows only matches that are whole words."
+      }
+    },
+    {
+      "id": "count",
+      "group": "cikti",
+      "short": "-c",
+      "place": "cluster",
+      "label": {
+        "tr": "Sayı",
+        "en": "Count"
+      },
+      "help": {
+        "tr": "Her dosya için eşleşen satır sayısını yazar.",
+        "en": "Prints the number of matching lines per file."
+      }
+    },
+    {
+      "id": "files",
+      "group": "cikti",
+      "short": "-l",
+      "place": "cluster",
+      "label": {
+        "tr": "Yalnız dosya adları",
+        "en": "File names only"
+      },
+      "help": {
+        "tr": "Eşleşen dosyaların adlarını yazar.",
+        "en": "Prints only the names of files that match."
+      }
+    },
+    {
+      "id": "fixed",
+      "group": "desen",
+      "short": "-F",
+      "place": "cluster",
+      "label": {
+        "tr": "Düz metin",
+        "en": "Fixed text"
+      },
+      "help": {
+        "tr": "Deseni düzenli ifade değil düz metin sayar.",
+        "en": "Treats the pattern as plain text, not a regular expression."
+      }
+    },
+    {
+      "id": "extended",
+      "group": "desen",
+      "short": "-E",
+      "place": "cluster",
+      "label": {
+        "tr": "Genişletilmiş ifade",
+        "en": "Extended regex"
+      },
+      "help": {
+        "tr": "Genişletilmiş düzenli ifade (ERE) kullanır; +, ? ve | çalışır.",
+        "en": "Uses extended regular expressions (ERE), where +, ? and | work."
+      }
+    },
+    {
+      "id": "pattern",
+      "group": "yer",
+      "place": "tail",
+      "arg": "\"{{metin}}\"",
+      "label": {
+        "tr": "Aranan metin",
+        "en": "Text to find"
+      },
+      "help": {
+        "tr": "Aranacak metin ya da desen.",
+        "en": "The text or pattern to search for."
+      }
+    },
+    {
+      "id": "path",
+      "group": "yer",
+      "place": "tail",
+      "arg": "{{klasör}}",
+      "label": {
+        "tr": "Klasör ya da dosya",
+        "en": "Folder or file"
+      },
+      "help": {
+        "tr": "Aramanın yapılacağı klasör ya da dosya, ör. . (bulunduğun yer).",
+        "en": "Folder or file to search, e.g. . (current folder)."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        "count"
+      ],
+      "disable": [
+        "line",
+        "files"
+      ],
+      "reason": {
+        "tr": "-c yalnız sayı yazar; satır numarası ve dosya adı etkisizdir.",
+        "en": "-c prints only counts; line numbers and file names have no effect."
+      }
+    },
+    {
+      "when": [
+        "files"
+      ],
+      "disable": [
+        "line",
+        "count"
+      ],
+      "reason": {
+        "tr": "-l yalnız dosya adlarını yazar; satır numarası ve sayı etkisizdir.",
+        "en": "-l prints only file names; line numbers and counts have no effect."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "when": [
+        "recursive"
+      ],
+      "unless": [
+        "path"
+      ],
+      "text": {
+        "tr": "Klasör verilmedi; -r geçerli klasörde arar.",
+        "en": "No folder given; -r searches the current folder."
+      }
+    }
+  ],
+  "defaults": [
+    "pattern",
+    "path"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Dosyalarda metin ara",
+        "en": "Search text in files"
+      },
+      "help": {
+        "tr": "Klasördeki tüm dosyalarda metni arar ve bulunan satırları dosya adı ile satır numarasıyla gösterir.\n\nmetin: aranacak metin\nklasör: aramanın yapılacağı klasör, örneğin . (bulunduğun yer)",
+        "en": "Searches all files in the folder and shows matching lines with file names and line numbers."
+      },
+      "select": [
+        "recursive",
+        "line",
+        "pattern",
+        "path"
+      ]
+    }
+  ]
+}

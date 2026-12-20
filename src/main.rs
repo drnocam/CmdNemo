@@ -2,6 +2,11 @@
 #![allow(non_snake_case)]
 
 mod about;
+mod backup;
+mod backup_view;
+mod builder;
+mod cards;
+mod chain_editor;
 mod db;
 mod form;
 mod fuzzy;
@@ -9,13 +14,18 @@ mod i18n;
 mod instance;
 mod layout;
 mod library;
+mod man_import;
 mod panel;
 mod seed;
 mod settings;
 mod shell;
+mod source_editor;
+mod spec_editor;
+mod spec_form;
 mod template;
 mod terminal;
 mod theme;
+mod ui;
 mod update;
 mod workspace;
 
@@ -41,14 +51,20 @@ icon_assets!(
         FolderClosed,
         FolderOpen,
         Grid2x2,
+        GripVertical,
         Import,
         LayoutGrid,
         Pencil,
         Power,
         Rows2,
+        SlidersHorizontal,
         SquareArrowOutUpRight,
+        Terminal,
         Trash,
-        Ungroup
+        Ungroup,
+        X,
+        ZoomIn,
+        ZoomOut
     ]
 );
 

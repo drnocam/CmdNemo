@@ -1,0 +1,217 @@
+{
+  "id": "free",
+  "program": "free",
+  "name": "free",
+  "help": {
+    "tr": "RAM ve takas (swap) alanının kullanımını gösterir.",
+    "en": "Shows RAM and swap usage."
+  },
+  "tags": [
+    "free",
+    "bellek",
+    "ram",
+    "takas",
+    "swap",
+    "sistem",
+    "memory",
+    "usage",
+    "monitor",
+    "system"
+  ],
+  "category": "Sistem",
+  "sudo": false,
+  "groups": [
+    {
+      "id": "birim",
+      "label": {
+        "tr": "Birim",
+        "en": "Unit"
+      },
+      "select": "one"
+    },
+    {
+      "id": "gorunum",
+      "label": {
+        "tr": "Görünüm",
+        "en": "View"
+      }
+    },
+    {
+      "id": "izleme",
+      "label": {
+        "tr": "İzleme",
+        "en": "Monitoring"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "human",
+      "group": "birim",
+      "short": "-h",
+      "place": "cluster",
+      "label": {
+        "tr": "İnsan okunur",
+        "en": "Human readable"
+      },
+      "help": {
+        "tr": "Değerleri M, G gibi okunur birimlerle gösterir.",
+        "en": "Shows values with readable units such as M and G."
+      }
+    },
+    {
+      "id": "si",
+      "group": "birim",
+      "long": "--si",
+      "place": "middle",
+      "label": {
+        "tr": "1000 tabanlı birim",
+        "en": "SI units"
+      },
+      "help": {
+        "tr": "Birimleri 1000 tabanlı (kB, MB, GB) gösterir.",
+        "en": "Shows units based on 1000 (kB, MB, GB)."
+      }
+    },
+    {
+      "id": "bytes",
+      "group": "birim",
+      "short": "-b",
+      "place": "cluster",
+      "label": {
+        "tr": "Bayt",
+        "en": "Bytes"
+      },
+      "help": {
+        "tr": "Değerleri bayt cinsinden gösterir.",
+        "en": "Shows values in bytes."
+      }
+    },
+    {
+      "id": "mega",
+      "group": "birim",
+      "short": "-m",
+      "place": "cluster",
+      "label": {
+        "tr": "Mebibayt",
+        "en": "Mebibytes"
+      },
+      "help": {
+        "tr": "Değerleri MiB cinsinden gösterir.",
+        "en": "Shows values in MiB."
+      }
+    },
+    {
+      "id": "total",
+      "group": "gorunum",
+      "short": "-t",
+      "place": "cluster",
+      "label": {
+        "tr": "Toplam satırı",
+        "en": "Total line"
+      },
+      "help": {
+        "tr": "RAM ve takasın toplam satırını ekler.",
+        "en": "Adds a total line for RAM and swap."
+      }
+    },
+    {
+      "id": "wide",
+      "group": "gorunum",
+      "short": "-w",
+      "place": "cluster",
+      "label": {
+        "tr": "Geniş görünüm",
+        "en": "Wide"
+      },
+      "help": {
+        "tr": "Tampon ve önbelleği ayrı sütunlarda gösterir.",
+        "en": "Shows buffers and cache in separate columns."
+      }
+    },
+    {
+      "id": "seconds",
+      "group": "izleme",
+      "short": "-s",
+      "arg": "{{saniye}}",
+      "place": "tail",
+      "label": {
+        "tr": "Yenileme aralığı",
+        "en": "Refresh interval"
+      },
+      "help": {
+        "tr": "Değerleri verilen saniye aralığıyla yeniden yazar.",
+        "en": "Prints the values again every given number of seconds."
+      },
+      "note": {
+        "tr": "Çıkmak için Ctrl+C.",
+        "en": "Press Ctrl+C to stop."
+      }
+    },
+    {
+      "id": "count",
+      "group": "izleme",
+      "short": "-c",
+      "arg": "{{sayı}}",
+      "place": "tail",
+      "label": {
+        "tr": "Yenileme sayısı",
+        "en": "Repeat count"
+      },
+      "help": {
+        "tr": "Verilen sayıda yazdıktan sonra durur.",
+        "en": "Stops after printing the given number of times."
+      }
+    }
+  ],
+  "rules": [],
+  "warnings": [
+    {
+      "when": [
+        "count"
+      ],
+      "unless": [
+        "seconds"
+      ],
+      "text": {
+        "tr": "-c yenileme aralığıyla birlikte kullanılır; -s de ekle.",
+        "en": "-c is used together with an interval; add -s as well."
+      }
+    }
+  ],
+  "defaults": [
+    "human"
+  ],
+  "templates": [
+    {
+      "name": {
+        "tr": "Bellek kullanımı",
+        "en": "Memory usage"
+      },
+      "help": {
+        "tr": "RAM ve takas alanı kullanımını gösterir. Asıl boş bellek \"available\" sütunudur.",
+        "en": "Shows RAM and swap usage. The real free memory is the available column."
+      },
+      "select": [
+        "human"
+      ]
+    },
+    {
+      "name": {
+        "tr": "Belleği sürekli izle",
+        "en": "Watch memory continuously"
+      },
+      "help": {
+        "tr": "Bellek kullanımını iki saniyede bir yazar. Çıkmak için Ctrl+C.",
+        "en": "Prints memory usage every two seconds. Press Ctrl+C to stop."
+      },
+      "select": [
+        "human",
+        "seconds"
+      ],
+      "values": {
+        "saniye": "2"
+      }
+    }
+  ]
+}
