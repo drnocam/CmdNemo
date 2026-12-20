@@ -6,7 +6,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        menu::{ContextMenuExt as _, PopupMenuItem},
+        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
         popover::Popover,
         resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
@@ -23,8 +23,8 @@ use crate::{i18n::tr, layout};
 
 /// Sürüklenen terminal; aynı zamanda imlecin yanındaki etiket.
 #[derive(Clone)]
-struct Dragged {
-    id: i64,
+pub(super) struct Dragged {
+    pub id: i64,
     label: SharedString,
 }
 
@@ -43,7 +43,80 @@ impl Render for Dragged {
     }
 }
 
+/// Klasör ve son komut.
+fn terminal_hint(terminal: &Terminal) -> String {
+    let folder = short_path(&terminal.cwd);
+    let Some(line) = terminal.last_command.lines().next() else {
+        return folder;
+    };
+    let line: String = line.chars().take(80).collect();
+    format!("{folder}\n{}", tr!("terminal.last_command", line = line))
+}
+
+/// Sekmenin ve göz başlığının sağ tık menüsü.
+fn terminal_menu(menu: PopupMenu, this: &Entity<Workspace>, id: i64, tiled: bool) -> PopupMenu {
+    let (rename, detach, close) = (this.clone(), this.clone(), this.clone());
+    menu.item(
+        PopupMenuItem::new(tr!("common.rename")).on_click(move |_, window, cx| {
+            rename.update(cx, |this, cx| this.rename(Target::Terminal(id), window, cx))
+        }),
+    )
+    .when(tiled, |menu| {
+        menu.item(
+            PopupMenuItem::new(tr!("terminal.detach")).on_click(move |_, window, cx| {
+                detach.update(cx, |this, cx| this.detach_terminal(id, window, cx))
+            }),
+        )
+    })
+    .item(
+        PopupMenuItem::new(tr!("terminal.close")).on_click(move |_, window, cx| {
+            close.update(cx, |this, cx| this.close_terminal(id, window, cx))
+        }),
+    )
+}
+
 impl Workspace {
+    /// Klasör, sekmelere döndürme (yalnız gözde) ve kapatma düğmeleri.
+    fn terminal_buttons(id: i64, tiled: bool, cx: &mut Context<Self>) -> Div {
+        h_flex()
+            .flex_none()
+            .child(
+                Button::new("folder")
+                    .icon(IconName::Folder)
+                    .ghost()
+                    .xsmall()
+                    .tooltip(tr!("terminal.folder_hint"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.pick_folder(id, window, cx);
+                    })),
+            )
+            .when(tiled, |el| {
+                el.child(
+                    Button::new("detach")
+                        .icon(Lucide::SquareArrowOutUpRight)
+                        .ghost()
+                        .xsmall()
+                        .tooltip(tr!("terminal.detach"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.detach_terminal(id, window, cx);
+                        })),
+                )
+            })
+            .child(
+                Button::new("close")
+                    .icon(IconName::Close)
+                    .ghost()
+                    .xsmall()
+                    .tooltip(tr!("terminal.close_hint"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.close_terminal(id, window, cx);
+                    })),
+            )
+    }
+
     fn status_icon(terminal: &Terminal, active: bool, cx: &App) -> AnyElement {
         let theme = cx.theme();
         // Dönen simge yok: ajanların başlıktaki kendi çalışma işaretini bastırırdı.
@@ -86,12 +159,7 @@ impl Workspace {
             id,
             label: label.clone(),
         };
-        let mut hint = short_path(&terminal.cwd);
-        if !terminal.last_command.is_empty() {
-            let line = terminal.last_command.lines().next().unwrap_or_default();
-            let line: String = line.chars().take(80).collect();
-            hint = format!("{hint}\n{}", tr!("terminal.last_command", line = line));
-        }
+        let hint = terminal_hint(terminal);
         let this = cx.entity();
 
         h_flex()
@@ -120,35 +188,9 @@ impl Workspace {
             // Alt+sayı kısayolundaki sıra; adsız terminalleri de ayırt eder.
             .child(Self::number(session, id, cx))
             .child(div().min_w_0().truncate().child(label))
-            .child(
-                h_flex()
-                    .flex_none()
-                    .when(!active, |el| {
-                        el.invisible().group_hover(group, |el| el.visible())
-                    })
-                    .child(
-                        Button::new("folder")
-                            .icon(IconName::Folder)
-                            .ghost()
-                            .xsmall()
-                            .tooltip(tr!("terminal.folder_hint"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.pick_folder(id, window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("close")
-                            .icon(IconName::Close)
-                            .ghost()
-                            .xsmall()
-                            .tooltip(tr!("terminal.close_hint"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.close_terminal(id, window, cx);
-                            })),
-                    ),
-            )
+            .child(Self::terminal_buttons(id, false, cx).when(!active, |el| {
+                el.invisible().group_hover(group, |el| el.visible())
+            }))
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(hint.clone()).build(window, cx)
             })
@@ -160,19 +202,80 @@ impl Workspace {
                     this.show_terminal(id, window, cx);
                 }
             }))
-            .context_menu(move |menu, _, _| {
-                let (rename, close) = (this.clone(), this.clone());
-                menu.item(PopupMenuItem::new(tr!("common.rename")).on_click(
-                    move |_, window, cx| {
-                        rename.update(cx, |this, cx| this.rename(Target::Terminal(id), window, cx))
-                    },
-                ))
-                .item(
-                    PopupMenuItem::new(tr!("terminal.close")).on_click(move |_, window, cx| {
-                        close.update(cx, |this, cx| this.close_terminal(id, window, cx))
-                    }),
-                )
+            .context_menu(move |menu, _, _| terminal_menu(menu, &this, id, false))
+            .into_any_element()
+    }
+
+    /// Bölünmüş terminallerin ortak sekmesi.
+    fn render_split_tab(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
+        let layout = &session.layout;
+        let active = layout.solo().is_none();
+        let tiles: Vec<_> = layout
+            .slots()
+            .iter()
+            .flatten()
+            .filter_map(|id| session.terminal(*id))
+            .collect();
+        let names: Vec<_> = tiles.iter().map(|t| t.label(cx).to_string()).collect();
+        let label = if names.is_empty() {
+            format!("{}×{}", layout.rows(), layout.cols())
+        } else {
+            names.join(" | ")
+        };
+        let hint = tr!("terminal.split_hint", names = label);
+        let theme = cx.theme();
+        let color = if tiles.iter().any(|t| t.running(cx).is_some()) {
+            theme.success
+        } else if tiles.iter().any(|t| t.failed(cx)) {
+            theme.danger
+        } else if active {
+            theme.primary
+        } else {
+            theme.muted_foreground
+        };
+        h_flex()
+            .id("split-tab")
+            .test_support()
+            .flex_none()
+            .h_7()
+            .max_w(px(320.))
+            .pl_2()
+            .pr_1()
+            .gap_1p5()
+            .rounded(theme.radius)
+            .cursor_pointer()
+            .text_sm()
+            .text_color(theme.muted_foreground)
+            .hover(|el| el.bg(theme.accent.opacity(0.6)))
+            .when(active, |el| {
+                el.bg(theme.accent).text_color(theme.foreground)
             })
+            .child(
+                Icon::new(match (layout.rows(), layout.cols()) {
+                    (1, _) => Lucide::Columns2,
+                    (_, 1) => Lucide::Rows2,
+                    _ => Lucide::Grid2x2,
+                })
+                .small()
+                .flex_none()
+                .text_color(color),
+            )
+            .child(div().min_w_0().truncate().child(label))
+            .child(
+                Button::new("unsplit")
+                    .icon(Lucide::Ungroup)
+                    .ghost()
+                    .xsmall()
+                    .tooltip(tr!("terminal.unsplit"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.set_grid(1, 1, window, cx);
+                    })),
+            )
+            .tooltip(move |window, cx| {
+                gpui_kit::component::tooltip::Tooltip::new(hint.clone()).build(window, cx)
+            })
+            .on_click(cx.listener(|this, _, window, cx| this.show_split(window, cx)))
             .into_any_element()
     }
 
@@ -247,9 +350,13 @@ impl Workspace {
     }
 
     fn render_tabs(&self, session: &Session, cx: &mut Context<Self>) -> impl IntoElement {
+        // Bölünmüş terminaller ayrı ayrı değil, tek bir sekmede durur.
+        let split = session.layout.is_split();
+        let split_tab = split.then(|| self.render_split_tab(session, cx));
         let tabs: Vec<_> = session
             .terminals
             .iter()
+            .filter(|t| !split || session.layout.slot_of(t.id).is_none())
             .map(|terminal| self.render_tab(session, terminal, cx))
             .collect();
         h_flex()
@@ -266,6 +373,7 @@ impl Workspace {
                     .min_w_0()
                     .gap_1()
                     .overflow_x_scroll()
+                    .children(split_tab)
                     .children(tabs)
                     .child(
                         Button::new("new-terminal")
@@ -330,52 +438,56 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// Terminalin kendisi; kabuğu başlamadıysa onu başlatır.
+    fn render_terminal(&self, terminal: &Terminal, cx: &mut Context<Self>) -> AnyElement {
+        match (&terminal.live, &terminal.error) {
+            (Some(live), _) => live.view.clone().into_any_element(),
+            (None, Some(error)) => v_flex()
+                .size_full()
+                .p_3()
+                .gap_2()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(error.clone())
+                .child({
+                    let id = terminal.id;
+                    Button::new("retry")
+                        .outline()
+                        .small()
+                        .label(tr!("terminal.retry"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.retry(id, cx)))
+                })
+                .into_any_element(),
+            (None, None) => {
+                // Kabuk, gözün gerçek boyutu bilinince başlar.
+                let id = terminal.id;
+                let this = cx.entity();
+                canvas(
+                    move |bounds, window, cx| {
+                        window.defer(cx, move |window, cx| {
+                            this.update(cx, |this, cx| {
+                                this.start_terminal(id, bounds.size, window, cx)
+                            })
+                        });
+                    },
+                    |_, _, _, _| {},
+                )
+                .size_full()
+                .into_any_element()
+            }
+        }
+    }
+
     fn render_slot(&self, session: &Session, slot: usize, cx: &mut Context<Self>) -> AnyElement {
-        let tiled = session.layout.slots().len() > 1;
+        let tiled = session.layout.is_split();
         let active = session.layout.active() == slot;
         let terminal = session.layout.slots()[slot].and_then(|id| session.terminal(id));
         let body = match terminal {
             None => self.render_empty_slot(session, slot, cx),
-            Some(terminal) => match (&terminal.live, &terminal.error) {
-                (Some(live), _) => live.view.clone().into_any_element(),
-                (None, Some(error)) => v_flex()
-                    .size_full()
-                    .p_3()
-                    .gap_2()
-                    .items_center()
-                    .justify_center()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(error.clone())
-                    .child({
-                        let id = terminal.id;
-                        Button::new("retry")
-                            .outline()
-                            .small()
-                            .label(tr!("terminal.retry"))
-                            .on_click(cx.listener(move |this, _, _, cx| this.retry(id, cx)))
-                    })
-                    .into_any_element(),
-                (None, None) => {
-                    // Kabuk, gözün gerçek boyutu bilinince başlar.
-                    let id = terminal.id;
-                    let this = cx.entity();
-                    canvas(
-                        move |bounds, window, cx| {
-                            window.defer(cx, move |window, cx| {
-                                this.update(cx, |this, cx| {
-                                    this.start_terminal(id, bounds.size, window, cx)
-                                })
-                            });
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .size_full()
-                    .into_any_element()
-                }
-            },
+            Some(terminal) => self.render_terminal(terminal, cx),
         };
-        let theme = cx.theme();
         let header = terminal.filter(|_| tiled).map(|terminal| {
             let label = terminal.label(cx);
             let dragged = Dragged {
@@ -383,8 +495,13 @@ impl Workspace {
                 label: label.clone(),
             };
             let id = terminal.id;
+            let hint = terminal_hint(terminal);
+            let this = cx.entity();
+            let buttons = Self::terminal_buttons(id, true, cx);
+            let theme = cx.theme();
             h_flex()
                 .id("slot-header")
+                .test_support()
                 .flex_none()
                 .w_full()
                 .px_2()
@@ -400,7 +517,11 @@ impl Workspace {
                 .cursor_grab()
                 .child(Self::status_icon(terminal, active, cx))
                 .child(Self::number(session, id, cx))
-                .child(div().min_w_0().truncate().child(label))
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                .child(buttons)
+                .tooltip(move |window, cx| {
+                    gpui_kit::component::tooltip::Tooltip::new(hint.clone()).build(window, cx)
+                })
                 .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if event.click_count() == 2 {
@@ -409,7 +530,9 @@ impl Workspace {
                         this.show_terminal(id, window, cx);
                     }
                 }))
+                .context_menu(move |menu, _, _| terminal_menu(menu, &this, id, true))
         });
+        let theme = cx.theme();
         let drop_color = theme.primary;
         v_flex()
             .id(("slot", slot))
@@ -433,20 +556,28 @@ impl Workspace {
 
     fn render_grid(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
         let (rows, cols) = (session.layout.rows(), session.layout.cols());
-        // Kimlikte boyut da var: düzen değişince ayırıcılar eşit bölünmüş başlar.
-        let name =
-            |row: usize| SharedString::from(format!("grid-{}-{rows}x{cols}-{row}", session.id));
+        if let Some(terminal) = session.layout.solo().and_then(|id| session.terminal(id)) {
+            return self.render_terminal(terminal, cx);
+        }
+        // Ayırıcılar her çizimden önce eşitlenir, bkz. `Session::sync_dividers`.
+        let [row_state, col_states @ ..] = session.dividers.states.as_slice() else {
+            return Empty.into_any_element();
+        };
         if rows * cols == 1 {
             return self.render_slot(session, 0, cx);
         }
+        let name = |row: usize| SharedString::from(format!("grid-{}-{row}", session.id));
         v_resizable(name(0))
-            .children((0..rows).map(|row| {
+            .with_state(row_state)
+            .children(col_states.iter().enumerate().map(|(row, state)| {
                 resizable_panel().size_range(px(60.)..Pixels::MAX).child(
-                    h_resizable(name(row + 1)).children((0..cols).map(|col| {
-                        resizable_panel()
-                            .size_range(px(80.)..Pixels::MAX)
-                            .child(self.render_slot(session, row * cols + col, cx))
-                    })),
+                    h_resizable(name(row + 1))
+                        .with_state(state)
+                        .children((0..cols).map(|col| {
+                            resizable_panel()
+                                .size_range(px(80.)..Pixels::MAX)
+                                .child(self.render_slot(session, row * cols + col, cx))
+                        })),
                 )
             }))
             .into_any_element()

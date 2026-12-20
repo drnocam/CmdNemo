@@ -16,6 +16,7 @@ mod shell;
 mod template;
 mod terminal;
 mod theme;
+mod update;
 mod workspace;
 
 use std::{borrow::Cow, path::Path, sync::Arc};
@@ -35,14 +36,19 @@ icon_assets!(
     [
         BookmarkPlus,
         ClipboardPaste,
+        Columns2,
         ExternalLink,
         FolderClosed,
         FolderOpen,
+        Grid2x2,
         Import,
         LayoutGrid,
         Pencil,
         Power,
-        Trash
+        Rows2,
+        SquareArrowOutUpRight,
+        Trash,
+        Ungroup
     ]
 );
 
@@ -64,6 +70,10 @@ impl AssetSource for AppAssets {
 }
 
 fn main() {
+    // Güncelleyici, indirdiği programın bu bilgisayarda açıldığını bununla sınar.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        return println!("CmdNemo {}", env!("CARGO_PKG_VERSION"));
+    }
     i18n::init();
     // Grafik ortam hiç başlatılmadan bak: program zaten açıksa pencere titremesin.
     let database = match db::default_path() {
@@ -153,6 +163,8 @@ fn open(
     }
     let language = library.read(cx).setting("language").map(str::to_string);
     i18n::set(language.as_deref().unwrap_or_default(), cx);
+
+    update::init(library.clone(), cx);
 
     let integration = Integration::install()
         .inspect_err(|err| eprintln!("{}", tr!("app.hooks_failed", error = format!("{err:#}"))))

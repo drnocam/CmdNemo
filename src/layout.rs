@@ -15,6 +15,9 @@ pub struct Layout {
     slots: Vec<Option<i64>>,
     /// Etkin göz; klavye girdisi ve yeni terminaller buraya gider.
     active: usize,
+    /// Bölünmüş ızgaranın önünde tek başına duran sekme; ızgara arkada bozulmadan
+    /// bekler. 1x1 düzende hep `None`, hiçbir zaman gözlerden birindeki terminal değil.
+    solo: Option<i64>,
 }
 
 /// Metin biçimi bozuksa döner.
@@ -28,6 +31,7 @@ impl Default for Layout {
             cols: 1,
             slots: vec![None],
             active: 0,
+            solo: None,
         }
     }
 }
@@ -49,28 +53,55 @@ impl Layout {
         self.active
     }
 
-    /// Etkin gözdeki terminal.
+    /// Izgara birden çok gözden oluşuyor.
+    pub fn is_split(&self) -> bool {
+        self.slots.len() > 1
+    }
+
+    /// Izgaranın önünde tek başına gösterilen terminal.
+    pub fn solo(&self) -> Option<i64> {
+        self.solo
+    }
+
+    /// Öndeki sekmeyi bırakıp ızgaraya döner.
+    pub fn show_split(&mut self) {
+        self.solo = None;
+    }
+
+    /// Klavye girdisini alan terminal: öndeki sekme, yoksa etkin göz.
     pub fn focused(&self) -> Option<i64> {
-        self.slots.get(self.active).copied().flatten()
+        self.solo
+            .or_else(|| self.slots.get(self.active).copied().flatten())
     }
 
     pub fn slot_of(&self, id: i64) -> Option<usize> {
         self.slots.iter().position(|s| *s == Some(id))
     }
 
+    /// Şu anda ekranda; ızgara arkada beklerken içindekiler görünmez.
     pub fn is_visible(&self, id: i64) -> bool {
-        self.slot_of(id).is_some()
+        match self.solo {
+            Some(solo) => solo == id,
+            None => self.slot_of(id).is_some(),
+        }
     }
 
-    /// Izgarayı yeniden boyutlandırır. Görünen terminaller satır sırasıyla
-    /// yeni gözlere geçer; sığmazsa etkin terminal son gözde kalır. Boş
-    /// gözler `order` içindeki yerleşmemiş terminallerle dolar.
+    /// Izgarayı yeniden boyutlandırır. Gözlerdeki terminaller satır sırasıyla
+    /// yeni gözlere geçer, öndeki sekme de onlara katılır; sığmazsa etkin
+    /// terminal son gözde kalır. Boş gözler `order` içindeki yerleşmemiş
+    /// terminallerle dolar.
     pub fn set_grid(&mut self, rows: usize, cols: usize, order: &[i64]) {
         let rows = rows.clamp(1, MAX);
         let cols = cols.clamp(1, MAX);
         let cap = rows * cols;
 
-        let visible: Vec<i64> = self.slots.iter().flatten().copied().collect();
+        let visible: Vec<i64> = self
+            .slots
+            .iter()
+            .copied()
+            .chain([self.solo])
+            .flatten()
+            .collect();
         let focused = self.focused();
         let mut keep: Vec<i64> = visible.iter().take(cap).copied().collect();
         if let Some(f) = focused {
@@ -105,6 +136,7 @@ impl Layout {
         self.rows = rows;
         self.cols = cols;
         self.slots = slots;
+        self.solo = None;
     }
 
     pub fn focus(&mut self, slot: usize) {
@@ -113,19 +145,21 @@ impl Layout {
         }
     }
 
-    /// Terminali gösterir: zaten bir gözdeyse o göz etkinleşir, değilse
-    /// etkin göze konur (oradaki terminal gözden çıkar, sekmede kalır).
+    /// Terminali gösterir: zaten bir gözdeyse o göz etkinleşir. Değilse
+    /// bölünmüş ızgaranın önüne tek başına gelir; 1x1'de gözü alır.
     pub fn show(&mut self, id: i64) {
+        self.solo = None;
         match self.slot_of(id) {
             Some(s) => self.active = s,
-            None => self.slots[self.active] = Some(id),
+            None if self.is_split() => self.solo = Some(id),
+            None => self.slots[0] = Some(id),
         }
     }
 
-    /// Yeni açılan terminal: önce etkin göz boşsa oraya, yoksa ilk boş
-    /// göze; boş göz yoksa `show` gibi davranır.
+    /// Yeni açılan terminal: ızgara görünüyorsa önce etkin göz boşsa oraya,
+    /// yoksa ilk boş göze; boş göz yoksa `show` gibi davranır.
     pub fn add(&mut self, id: i64) {
-        if self.is_visible(id) {
+        if self.solo.is_some() || self.slot_of(id).is_some() {
             self.show(id);
         } else if self.slots[self.active].is_none() {
             self.slots[self.active] = Some(id);
@@ -148,11 +182,56 @@ impl Layout {
             None => self.slots[slot] = Some(id),
         }
         self.active = slot;
+        self.solo = None;
     }
 
-    /// Terminali gözünden çıkarır. 1x1 ise `order` içindeki komşusu
+    /// Gözdeki terminali sekmelere döndürür; tümüyle boşalan satır ve sütunlar
+    /// kapanır, tek terminal kalınca bölünme biter.
+    pub fn detach(&mut self, id: i64) {
+        let Some(slot) = self.slot_of(id).filter(|_| self.is_split()) else {
+            return;
+        };
+        let active = self.slots[self.active].filter(|active| *active != id);
+        self.slots[slot] = None;
+        let filled = |row: usize, col: usize| self.slots[row * self.cols + col].is_some();
+        let rows: Vec<usize> = (0..self.rows)
+            .filter(|&row| (0..self.cols).any(|col| filled(row, col)))
+            .collect();
+        let cols: Vec<usize> = (0..self.cols)
+            .filter(|&col| (0..self.rows).any(|row| filled(row, col)))
+            .collect();
+        if rows.is_empty() {
+            // Izgaradaki tek terminaldi; kendisi sıradan bir sekme olarak kalır.
+            *self = Self {
+                slots: vec![Some(self.solo.unwrap_or(id))],
+                ..Self::default()
+            };
+            return;
+        }
+        let slots: Vec<_> = rows
+            .iter()
+            .flat_map(|row| cols.iter().map(move |col| (row, col)))
+            .map(|(row, col)| self.slots[row * self.cols + col])
+            .collect();
+        (self.rows, self.cols, self.slots) = (rows.len(), cols.len(), slots);
+        self.active = active
+            .and_then(|active| self.slot_of(active))
+            .or_else(|| self.slots.iter().position(Option::is_some))
+            .unwrap_or(0);
+        if !self.is_split()
+            && let Some(solo) = self.solo.take()
+        {
+            self.slots[0] = Some(solo);
+        }
+    }
+
+    /// Terminali düzenden çıkarır. 1x1 ise `order` içindeki komşusu
     /// (sonrakini, yoksa öncekini) gözü doldurmak için konur.
     pub fn remove(&mut self, id: i64, order: &[i64]) {
+        if self.solo == Some(id) {
+            self.solo = None;
+            return;
+        }
         let Some(s) = self.slot_of(id) else {
             return;
         };
@@ -177,6 +256,12 @@ impl Layout {
         }
     }
 
+    /// Terminal başka oturuma gidiyor: gözü de kapanır.
+    pub fn take_out(&mut self, id: i64, order: &[i64]) {
+        self.detach(id);
+        self.remove(id, order);
+    }
+
     /// Bilinmeyen ve yinelenen kimlikleri gözlerden çıkarır (yüklemede).
     pub fn retain(&mut self, known: &[i64]) {
         let mut seen: Vec<i64> = Vec::new();
@@ -189,10 +274,14 @@ impl Layout {
                 }
             }
         }
+        self.solo = self
+            .solo
+            .filter(|id| self.slots.len() > 1 && known.contains(id) && !seen.contains(id));
     }
 }
 
 /// Biçim: `"satır x sütun : etkin göz : gözler"`, örn. `"2x3:1:4,_,7,_,_,9"`.
+/// Izgaranın önünde bir sekme varsa sona eklenir: `"1x2:0:4,7:9"`.
 impl fmt::Display for Layout {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}x{}:{}:", self.rows, self.cols, self.active)?;
@@ -205,6 +294,9 @@ impl fmt::Display for Layout {
                 None => f.write_str("_")?,
             }
         }
+        if let Some(solo) = self.solo {
+            write!(f, ":{solo}")?;
+        }
         Ok(())
     }
 }
@@ -214,11 +306,18 @@ impl FromStr for Layout {
 
     fn from_str(text: &str) -> Result<Self, ParseError> {
         let mut parts = text.split(':');
-        let (Some(dims), Some(active), Some(cells), None) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
+        let (Some(dims), Some(active), Some(cells), solo, None) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
             return Err(ParseError);
         };
+        let solo: Option<i64> = solo
+            .map(|id| id.parse().map_err(|_| ParseError))
+            .transpose()?;
 
         let (r, c) = dims.split_once('x').ok_or(ParseError)?;
         let rows: usize = r.parse().map_err(|_| ParseError)?;
@@ -242,7 +341,11 @@ impl FromStr for Layout {
             return Err(ParseError);
         }
 
-        let mut ids: Vec<i64> = slots.iter().flatten().copied().collect();
+        if solo.is_some() && slots.len() == 1 {
+            return Err(ParseError);
+        }
+
+        let mut ids: Vec<i64> = slots.iter().copied().chain([solo]).flatten().collect();
         ids.sort_unstable();
         if ids.windows(2).any(|w| w[0] == w[1]) {
             return Err(ParseError);
@@ -253,6 +356,7 @@ impl FromStr for Layout {
             cols,
             slots,
             active,
+            solo,
         })
     }
 }
@@ -267,6 +371,7 @@ mod tests {
             cols,
             slots: slots.to_vec(),
             active,
+            solo: None,
         }
     }
 
@@ -334,13 +439,72 @@ mod tests {
     }
 
     #[test]
-    fn show_focuses_existing_or_takes_active() {
+    fn show_focuses_existing_or_goes_in_front() {
         let mut l = grid(1, 2, &[Some(1), Some(2)], 0);
         l.show(2);
         assert_eq!((l.active(), l.slots()), (1, &[Some(1), Some(2)][..]));
         l.show(3);
-        assert_eq!(l.slots(), &[Some(1), Some(3)]);
-        assert!(!l.is_visible(2));
+        // Izgara bozulmaz; yalnız 3 görünür ve klavyeyi alır.
+        assert_eq!(l.slots(), &[Some(1), Some(2)]);
+        assert_eq!((l.solo(), l.focused()), (Some(3), Some(3)));
+        assert!(l.is_visible(3) && !l.is_visible(2));
+        l.show_split();
+        assert_eq!(l.focused(), Some(2));
+
+        let mut l = grid(1, 1, &[Some(1)], 0);
+        l.show(2);
+        assert_eq!((l.slots(), l.solo()), (&[Some(2)][..], None));
+    }
+
+    #[test]
+    fn detach_closes_the_slot_and_ends_a_split_of_one() {
+        let mut l = grid(1, 3, &[Some(1), Some(2), Some(3)], 2);
+        l.detach(1);
+        assert_eq!(l, grid(1, 2, &[Some(2), Some(3)], 1));
+        l.detach(3);
+        assert_eq!(l, grid(1, 1, &[Some(2)], 0));
+        l.detach(2);
+        assert_eq!(l, grid(1, 1, &[Some(2)], 0));
+
+        // Satırı da sütunu da dolu kalan göz boş durur.
+        let mut l = grid(2, 2, &[Some(1), Some(2), Some(3), Some(4)], 0);
+        l.detach(1);
+        assert_eq!(l, grid(2, 2, &[None, Some(2), Some(3), Some(4)], 1));
+        l.detach(2);
+        assert_eq!(l, grid(1, 2, &[Some(3), Some(4)], 0));
+
+        let mut l = grid(1, 2, &[Some(1), None], 0);
+        l.detach(1);
+        assert_eq!(l, grid(1, 1, &[Some(1)], 0));
+    }
+
+    #[test]
+    fn solo_survives_changes_behind_it() {
+        let mut l = grid(1, 2, &[Some(1), Some(2)], 0);
+        l.show(3);
+        l.detach(1);
+        assert_eq!(l, grid(1, 1, &[Some(3)], 0));
+
+        let mut l = grid(1, 2, &[Some(1), Some(2)], 0);
+        l.show(3);
+        l.remove(3, &[1, 2, 3]);
+        assert_eq!(l, grid(1, 2, &[Some(1), Some(2)], 0));
+
+        // Bakılan sekme, yeni seçilen düzende yer alır.
+        l.show(3);
+        l.set_grid(1, 2, &[1, 2, 3]);
+        assert_eq!(l, grid(1, 2, &[Some(1), Some(3)], 1));
+    }
+
+    #[test]
+    fn take_out_leaves_no_trace() {
+        let mut l = grid(1, 2, &[Some(1), Some(2)], 0);
+        l.take_out(1, &[1, 2]);
+        assert_eq!(l, grid(1, 1, &[Some(2)], 0));
+        l.take_out(2, &[2, 3]);
+        assert_eq!(l, grid(1, 1, &[Some(3)], 0));
+        l.take_out(3, &[3]);
+        assert_eq!(l, Layout::default());
     }
 
     #[test]
@@ -358,8 +522,8 @@ mod tests {
     fn add_without_empty_slot_acts_as_show() {
         let mut l = grid(1, 2, &[Some(1), Some(2)], 0);
         l.add(3);
-        assert_eq!(l.slots(), &[Some(3), Some(2)]);
-        assert_eq!(l.active(), 0);
+        assert_eq!(l.slots(), &[Some(1), Some(2)]);
+        assert_eq!(l.solo(), Some(3));
     }
 
     #[test]
@@ -414,6 +578,11 @@ mod tests {
         assert_eq!(text, "2x3:1:4,_,7,_,_,9");
         assert_eq!(text.parse::<Layout>(), Ok(l));
         assert_eq!(Layout::default().to_string(), "1x1:0:_");
+
+        let mut l = grid(1, 2, &[Some(4), Some(7)], 0);
+        l.show(9);
+        assert_eq!(l.to_string(), "1x2:0:4,7:9");
+        assert_eq!("1x2:0:4,7:9".parse::<Layout>(), Ok(l));
     }
 
     #[test]
@@ -422,6 +591,9 @@ mod tests {
             "",
             "1x1:0",
             "1x1:0:_:x",
+            "1x1:0:_:5",
+            "1x2:0:1,2:1",
+            "1x2:0:1,2:3:4",
             "4x1:0:_,_,_,_",
             "1x2:0:_",
             "1x2:2:_,_",

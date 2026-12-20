@@ -49,6 +49,12 @@ searchable, one click away from running.
 - Click the grid button at the top right of the terminals and move over the squares:
   1×3 side by side, 2×2, up to 3×3.
 - Drag a tab or a tile header to another tile to move it.
+- Split terminals share one tab with a split icon. Another tab shows its terminal on its
+  own; go back to the split tab and the layout is as you left it.
+- The detach icon on a tile header returns that terminal to the tabs; the icon on the split
+  tab returns all of them.
+- Drag a tab or a tile header onto a session on the left to move the terminal there, with
+  whatever is running in it.
 - Terminals that don't fit keep running in their tabs. An empty tile offers to open a new
   terminal or take one of those.
 
@@ -87,6 +93,16 @@ cd CmdNemo-*-linux-x86_64
 ```
 
 This installs to `~/.local/bin` and adds CmdNemo to your application menu. No root needed.
+
+### Updating
+
+When a new version is out, an **Update** button appears in the title bar. *Download and
+install* fetches the package from GitHub, verifies its SHA-256 checksum and replaces the
+program; your terminals keep running until you choose to restart.
+
+The check runs shortly after startup, at most once a day, and sends GitHub nothing but the
+app version. Turn it off in Settings, or check by hand any time from the About window.
+Version 0.1.0 does not have this feature, so install the one after it by hand once.
 
 ### From source
 

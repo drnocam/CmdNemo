@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use crate::i18n::tr;
 
-use super::{NewSession, Target, Workspace, model::Session};
+use super::{NewSession, Target, Workspace, model::Session, tiles::Dragged};
 
 impl Workspace {
     fn render_session(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
@@ -52,6 +52,7 @@ impl Workspace {
         let hover = tint(theme.sidebar.blend(theme.sidebar_accent.opacity(0.6)));
         let this = cx.entity();
         let open = session.open;
+        let drop_color = theme.primary;
 
         v_flex()
             .id(("session", id as usize))
@@ -111,6 +112,11 @@ impl Workspace {
                 } else {
                     this.open_session(id, window, cx);
                 }
+            }))
+            // Üzerine bırakılan terminal bu oturuma taşınır.
+            .drag_over::<Dragged>(move |style, _, _, _| style.bg(drop_color.opacity(0.3)))
+            .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| {
+                this.move_terminal(dragged.id, id, window, cx)
             }))
             .context_menu(move |menu, _, _| {
                 let (rename, toggle, delete) = (this.clone(), this.clone(), this.clone());

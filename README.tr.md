@@ -48,6 +48,12 @@ aranabilir ve tek tıkla çalışmaya hazır.
 - Terminallerin sağ üstündeki ızgara düğmesine tıkla, kareler üzerinde gezinerek seç:
   yan yana 1×3, 2×2, en çok 3×3.
 - Yer değiştirmek için sekmeyi ya da göz başlığını başka göze sürükle.
+- Bölünmüş terminaller, bölünme simgeli tek bir sekmede toplanır. Başka sekmeye geçince o
+  terminal tek başına görünür; bölünmüş sekmeye dönünce düzen bıraktığın gibidir.
+- Göz başlığındaki ayırma simgesi o terminali sekmelere döndürür; bölünmüş sekmedeki simge
+  hepsini döndürür.
+- Sekmeyi ya da göz başlığını soldaki bir oturuma sürükleyerek terminali, içinde çalışan
+  programla birlikte oraya taşı.
 - Sığmayan terminaller sekmelerinde çalışmaya devam eder. Boş göz, yeni terminal açmayı
   ya da bunlardan birini oraya almayı önerir.
 
@@ -87,6 +93,16 @@ cd CmdNemo-*-linux-x86_64
 ```
 
 Program `~/.local/bin` klasörüne kurulur ve uygulama menüsüne eklenir. Root gerekmez.
+
+### Güncelleme
+
+Yeni sürüm çıkınca başlık çubuğunda **Güncelle** düğmesi belirir. *İndir ve kur* dersen paket
+GitHub'dan indirilir, SHA-256 sağlaması doğrulanır ve programın yerine kurulur; sen yeniden
+başlatana kadar terminallerin çalışmaya devam eder.
+
+Denetim açılıştan hemen sonra, en çok günde bir kez yapılır ve GitHub'a program sürümünden
+başka bilgi gönderilmez. Ayarlar'dan kapatabilir, Hakkında penceresinden istediğin an elle
+denetleyebilirsin. 0.1.0 sürümünde bu özellik yoktur; ondan sonrakini bir kez elle kur.
 
 ### Kaynaktan
 

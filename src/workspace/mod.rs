@@ -35,7 +35,7 @@ use crate::{
     shell::Integration,
     template,
     terminal::{TerminalEvent, TerminalView},
-    theme,
+    theme, update,
 };
 use model::{Live, Session, Terminal};
 
@@ -130,6 +130,7 @@ pub struct Workspace {
     widths: (f32, f32),
     focus: FocusHandle,
     _panel: Subscription,
+    _update: Subscription,
     _idle: Task<()>,
 }
 
@@ -179,6 +180,7 @@ impl Workspace {
             grid_hover: None,
             focus: cx.focus_handle(),
             _panel: subscription,
+            _update: cx.observe(&update::shared(cx), |_, _, cx| cx.notify()),
             _idle: idle,
         };
         // İlk kurulumda boş pencere yerine çalışır bir terminal karşılasın.
@@ -307,6 +309,7 @@ impl Workspace {
             open: true,
             layout: Layout::default(),
             terminals: Vec::new(),
+            dividers: Default::default(),
         });
         self.store_session(id, cx);
         self.select(id, cx);
@@ -583,6 +586,55 @@ impl Workspace {
         self.relayout(window, cx, |session| session.layout.show(id));
     }
 
+    /// Önüne sekme gelmiş bölünmüş görünüme döner.
+    fn show_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.relayout(window, cx, |session| session.layout.show_split());
+    }
+
+    /// Gözdeki terminali sekmelere döndürür.
+    fn detach_terminal(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        self.relayout(window, cx, |session| session.layout.detach(id));
+    }
+
+    /// Terminali çalışan kabuğuyla birlikte başka oturuma taşır. Kullanıcı
+    /// bulunduğu oturumda kalır; taşınan, hedefe geçince önde durur.
+    fn move_terminal(&mut self, id: i64, target: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.session_of(id).map(|s| s.id) else {
+            return;
+        };
+        if source == target || self.session(target).is_none() {
+            return;
+        }
+        let Some(owner) = self.session_mut(source) else {
+            return;
+        };
+        let order = owner.order();
+        let Some(ix) = order.iter().position(|other| *other == id) else {
+            return;
+        };
+        owner.layout.take_out(id, &order);
+        let terminal = owner.terminals.remove(ix);
+        let emptied = owner.terminals.is_empty();
+        if let Some(session) = self.session_mut(target) {
+            // Kayıtlar kimlik sırasıyla yüklenir; bellekteki sıra da aynı kalsın.
+            let ix = session.terminals.partition_point(|t| t.id < id);
+            session.terminals.insert(ix, terminal);
+            session.layout.show(id);
+            session.open = true;
+        }
+        self.store_terminal(id, cx);
+        self.store_session(source, cx);
+        self.store_session(target, cx);
+        if emptied {
+            // Geride gösterilecek bir şey kalmadı; terminalin peşinden gidilir.
+            self.end_session(source, window, cx);
+            self.open_session(target, window, cx);
+        } else if self.selected == Some(source) {
+            self.focus_active(window, cx);
+        }
+        cx.notify();
+    }
+
     fn place_terminal(
         &mut self,
         id: i64,
@@ -680,7 +732,7 @@ impl Workspace {
         let Some(session) = self.selected_session().filter(|s| s.open) else {
             return;
         };
-        if let Some(id) = neighbour(&session.order(), session.layout.focused(), forward) {
+        if let Some(id) = neighbour(&session.shown_order(), session.layout.focused(), forward) {
             self.show_terminal(id, window, cx);
         }
     }
@@ -976,6 +1028,7 @@ impl Workspace {
 
     fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let library = self.library.clone();
+        let update = update::shared(cx).read(cx).pending().map(str::to_string);
         TitleBar::new().child(
             h_flex()
                 .w_full()
@@ -1009,6 +1062,14 @@ impl Workspace {
                             _ => "CmdNemo".into(),
                         }),
                 )
+                .children(update.map(|version| {
+                    Button::new("update")
+                        .primary()
+                        .xsmall()
+                        .label(tr!("update.button", version = version))
+                        .tooltip(tr!("update.button_hint"))
+                        .on_click(|_, window, cx| about::open(window, cx))
+                }))
                 .child(
                     Button::new("settings")
                         .icon(IconName::Settings)
@@ -1064,6 +1125,9 @@ impl Focusable for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(session) = self.selected.and_then(|id| self.session_mut(id)) {
+            session.sync_dividers(cx);
+        }
         let library = self.library.clone();
         let (show_left, show_right) = (self.show_left, self.show_right);
         v_flex()

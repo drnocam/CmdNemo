@@ -8,6 +8,7 @@ use gpui_kit::{
         h_flex,
         menu::{DropdownMenu as _, PopupMenuItem},
         select::{SearchableVec, Select, SelectEvent, SelectState},
+        switch::Switch,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -18,7 +19,7 @@ use crate::{
     i18n::{self, tr},
     library::Library,
     terminal::Palette,
-    theme,
+    theme, update,
 };
 
 /// Listenin başındaki, seçimi kaldıran satır.
@@ -295,6 +296,17 @@ impl Render for SettingsView {
             .child(row(tr!("settings.interface_font")).child(font(&self.interface_font)))
             .child(row(tr!("settings.console_font")).child(font(&self.console_font)))
             .child(row(tr!("settings.console_font_size")).child(self.render_font_size(cx)))
+            .child(
+                row(tr!("settings.update_check")).child(
+                    Switch::new("update-check")
+                        .checked(update::enabled(self.library.read(cx)))
+                        .on_click(cx.listener(|this, enabled, _, cx| {
+                            this.library
+                                .update(cx, |library, _| update::set_enabled(library, *enabled));
+                            cx.notify();
+                        })),
+                ),
+            )
             .child(
                 v_flex()
                     .gap_2()

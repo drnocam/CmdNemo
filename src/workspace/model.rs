@@ -3,7 +3,7 @@
 
 use std::{path::PathBuf, time::Instant};
 
-use gpui_kit::*;
+use gpui_kit::{component::resizable::ResizableState, *};
 
 use crate::{
     db::{SessionRow, TerminalRow},
@@ -83,9 +83,45 @@ pub struct Session {
     pub open: bool,
     pub layout: Layout,
     pub terminals: Vec<Terminal>,
+    pub dividers: Dividers,
+}
+
+/// Izgara ayırıcılarının yerleri: önce satırlar, sonra her satırın sütunları.
+/// Araya bir sekme girip ızgara çizilmese de korunur.
+#[derive(Default)]
+pub struct Dividers {
+    size: (usize, usize),
+    pub states: Vec<Entity<ResizableState>>,
 }
 
 impl Session {
+    /// Düzen değiştiyse ayırıcılar eşit bölünmüş başlar.
+    pub fn sync_dividers(&mut self, cx: &mut App) {
+        let size = (self.layout.rows(), self.layout.cols());
+        if self.dividers.size != size {
+            let states = (0..=size.0).map(|_| cx.new(|_| ResizableState::default()));
+            self.dividers = Dividers {
+                size,
+                states: states.collect(),
+            };
+        }
+    }
+
+    /// Ekrandaki sıra: önce bölünmüş terminaller, sonra sekmeler.
+    pub fn shown_order(&self) -> Vec<i64> {
+        if !self.layout.is_split() {
+            return self.order();
+        }
+        let mut ids: Vec<i64> = self.layout.slots().iter().flatten().copied().collect();
+        ids.extend(
+            self.terminals
+                .iter()
+                .map(|t| t.id)
+                .filter(|id| self.layout.slot_of(*id).is_none()),
+        );
+        ids
+    }
+
     pub fn order(&self) -> Vec<i64> {
         self.terminals.iter().map(|t| t.id).collect()
     }
@@ -111,6 +147,7 @@ pub fn load(sessions: Vec<SessionRow>, terminals: Vec<TerminalRow>) -> Vec<Sessi
             open: false,
             layout: row.layout.parse().unwrap_or_default(),
             terminals: Vec::new(),
+            dividers: Dividers::default(),
         })
         .collect();
     for row in terminals {

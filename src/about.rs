@@ -8,7 +8,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::i18n::tr;
+use crate::{i18n::tr, update};
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
@@ -21,7 +21,8 @@ pub fn open(window: &mut Window, cx: &mut App) {
     if window.has_active_dialog(cx) {
         return;
     }
-    window.open_dialog(cx, |dialog, _, cx| {
+    let updater = update::shared(cx);
+    window.open_dialog(cx, move |dialog, _, cx| {
         let muted = cx.theme().muted_foreground;
         dialog.title(tr!("about.title")).w(px(420.)).child(
             v_flex()
@@ -42,6 +43,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
                         .text_color(muted)
                         .child(tr!("about.version", version = env!("CARGO_PKG_VERSION"))),
                 )
+                .child(updater.clone())
                 .child(tr!("about.tagline"))
                 .child(div().text_color(muted).child(tr!("about.summary")))
                 .child(
