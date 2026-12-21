@@ -16,6 +16,8 @@ app:
   unreachable: "could not reach the running copy, try again shortly"
   lock_failed: "could not take the single-instance lock"
   old_running: "The old version (Cmd Memory Term) is running. Close it and reopen CmdNemo to bring your records over."
+  quit_title: "Quit CmdNemo?"
+  quit: "Quit"
   copy_failed: "Could not copy the old records"
 
 error:
@@ -130,6 +132,7 @@ session:
   is_closed: "%{name} is closed."
   default_name: "Session %{n}"
   close_title: "Close \"%{name}\"?"
+  close_idle_text: "Its terminals are ended and their output is cleared. The session stays in the list with its tabs and history."
   close_text: "Running commands will be ended: %{commands}"
   delete_title: "Delete \"%{name}\"?"
   delete_text: "Its terminals are ended, its tabs and session history are deleted. The commands stay in the \"All sessions\" history."

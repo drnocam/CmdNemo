@@ -16,6 +16,8 @@ app:
   unreachable: "çalışan kopyaya ulaşılamadı, birazdan yeniden dene"
   lock_failed: "tek kopya kilidi alınamadı"
   old_running: "Programın eski sürümü (Cmd Memory Term) açık. Kayıtlarının taşınması için onu kapatıp CmdNemo'yu yeniden aç."
+  quit_title: "CmdNemo kapatılsın mı?"
+  quit: "Kapat"
   copy_failed: "Eski kayıtlar kopyalanamadı"
 
 error:
@@ -130,6 +132,7 @@ session:
   is_closed: "%{name} kapalı."
   default_name: "Oturum %{n}"
   close_title: "\"%{name}\" kapatılsın mı?"
+  close_idle_text: "Terminalleri sonlandırılır, ekrandaki çıktıları silinir. Oturum, sekmeleri ve geçmişiyle listede kalır."
   close_text: "Çalışan komutlar sonlandırılacak: %{commands}"
   delete_title: "\"%{name}\" silinsin mi?"
   delete_text: "Terminalleri sonlandırılır, sekmeleri ve oturum geçmişi silinir. Komutlar \"Tüm oturumlar\" geçmişinde kalır."

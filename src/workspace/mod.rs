@@ -141,6 +141,11 @@ pub struct Workspace {
     focus_when_started: Option<i64>,
     /// Düzen seçicide farenin üzerinde olduğu (satır, sütun).
     grid_hover: Option<(usize, usize)>,
+    /// Sekme çubuğunun kaydırması ve en son görünür kılınan (oturum, sekme).
+    tabs_scroll: ScrollHandle,
+    revealed_tab: Option<(i64, TabKey)>,
+    /// Çıkış onayı ekranda; ikinci kapatma isteği yeni pencere açmaz.
+    quit_asked: bool,
     show_left: bool,
     show_right: bool,
     /// Açılıştaki genişlikler; sonrasını yeniden boyutlandırma bileşeni tutar.
@@ -205,12 +210,22 @@ impl Workspace {
             next_run: 1,
             focus_when_started: None,
             grid_hover: None,
+            tabs_scroll: ScrollHandle::new(),
+            revealed_tab: None,
+            quit_asked: false,
             focus: cx.focus_handle(),
             _panel: subscription,
             _update: cx.observe(&update::shared(cx), |_, _, cx| cx.notify()),
             _library: library_watch,
             _idle: idle,
         };
+        // Pencere yöneticisinin kapatma isteği; başlık çubuğundaki düğme ayrıdır.
+        let workspace = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            workspace
+                .update(cx, |this, cx| this.may_quit(window, cx))
+                .unwrap_or(true)
+        });
         // İlk kurulumda boş pencere yerine çalışır bir terminal karşılasın.
         if this.sessions.is_empty() {
             this.new_session(&NewSession, window, cx);
@@ -384,26 +399,52 @@ impl Workspace {
         }
     }
 
-    /// Terminalleri sonlandırır; kayıt, sekmeler ve geçmiş kalır.
+    /// Onay alıp terminalleri sonlandırır; kayıt, sekmeler ve geçmiş kalır.
     fn close_session(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session) = self.session(id).filter(|s| s.open) else {
             return;
         };
+        self.confirm_close(session, window, cx, move |this, window, cx| {
+            this.end_session(id, window, cx)
+        });
+    }
+
+    /// Oturumun kapanacağını, varsa çalışan komutlarıyla birlikte sorar.
+    fn confirm_close(
+        &self,
+        session: &Session,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        run: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let running = session.running(cx);
-        if running.is_empty() {
-            self.end_session(id, window, cx);
-            return;
-        }
         let title = tr!("session.close_title", name = session.name);
-        let text = tr!("session.close_text", commands = running.join(", "));
-        self.confirm(
-            title,
-            text,
-            tr!("session.close"),
-            window,
-            cx,
-            move |this, window, cx| this.end_session(id, window, cx),
-        );
+        let text = if running.is_empty() {
+            tr!("session.close_idle_text")
+        } else {
+            tr!("session.close_text", commands = running.join(", "))
+        };
+        self.confirm(title, text, tr!("session.close"), window, cx, run);
+    }
+
+    /// Çalışan komut yoksa pencere kapanabilir; varsa önce sorulur.
+    fn may_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let running: Vec<String> = self.sessions.iter().flat_map(|s| s.running(cx)).collect();
+        if running.is_empty() {
+            return true;
+        }
+        if !self.quit_asked {
+            self.quit_asked = true;
+            self.confirm(
+                tr!("app.quit_title"),
+                tr!("session.close_text", commands = running.join(", ")),
+                tr!("app.quit"),
+                window,
+                cx,
+                |_, window, _| window.remove_window(),
+            );
+        }
+        false
     }
 
     fn end_session(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
@@ -648,6 +689,22 @@ impl Workspace {
         self.relayout(window, cx, |session| session.layout.show(id));
     }
 
+    /// Etkin sekme değiştiyse sekme çubuğunu onu gösterecek kadar kaydırır.
+    fn reveal_tab(&mut self) {
+        let active = self.selected_session().and_then(|session| {
+            let tab = session.active_tab()?;
+            let ix = session.tabs().iter().position(|other| *other == tab)?;
+            Some((ix, (session.id, tab)))
+        });
+        let shown = active.map(|(_, shown)| shown);
+        if shown != self.revealed_tab {
+            self.revealed_tab = shown;
+            if let Some((ix, _)) = active {
+                self.tabs_scroll.scroll_to_item(ix);
+            }
+        }
+    }
+
     /// Önüne sekme gelmiş bölünmüş görünüme döner.
     fn show_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.relayout(window, cx, |session| session.layout.show_split());
@@ -823,8 +880,14 @@ impl Workspace {
         }
     }
 
-    /// Kapatır; içinde komut çalışıyorsa önce sorar.
+    /// Kapatır; içinde komut çalışıyorsa ya da oturum da kapanacaksa önce sorar.
     fn close_terminal(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(session) = self.session_of(id).filter(|s| s.terminals.len() == 1) {
+            self.confirm_close(session, window, cx, move |this, window, cx| {
+                this.remove_terminal(id, window, cx)
+            });
+            return;
+        }
         let Some(running) = self.terminal(id).and_then(|t| t.running(cx)) else {
             self.remove_terminal(id, window, cx);
             return;
@@ -971,6 +1034,7 @@ impl Workspace {
         let run = std::rc::Rc::new(run);
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let (this, run) = (this.clone(), run.clone());
+            let closed = this.clone();
             dialog
                 .title(title.clone())
                 .description(text.clone())
@@ -982,6 +1046,7 @@ impl Workspace {
                     this.update(cx, |this, cx| run(this, window, cx));
                     true
                 })
+                .on_close(move |_, _, cx| closed.update(cx, |this, _| this.quit_asked = false))
         });
     }
 
@@ -1157,7 +1222,12 @@ impl Workspace {
         let library = self.library.clone();
         let update = update::shared(cx).read(cx).pending().map(str::to_string);
         let overdue = self.library.read(cx).overdue_count();
-        TitleBar::new().child(
+        let bar = TitleBar::new().on_close_window(cx.listener(|this, _, window, cx| {
+            if this.may_quit(window, cx) {
+                window.remove_window();
+            }
+        }));
+        bar.child(
             h_flex()
                 .w_full()
                 .pr_2()
@@ -1283,6 +1353,7 @@ impl Render for Workspace {
         if let Some(session) = self.selected.and_then(|id| self.session_mut(id)) {
             session.sync_dividers(cx);
         }
+        self.reveal_tab();
         let library = self.library.clone();
         let (show_left, show_right) = (self.show_left, self.show_right);
         v_flex()

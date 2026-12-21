@@ -174,12 +174,12 @@ impl Workspace {
     }
 
     /// Sekmeyi, sırası değiştirilen başka sekmelerin bırakılabileceği yer yapar.
-    fn tab_drop(
-        tab: Stateful<Div>,
+    fn tab_drop<E: InteractiveElement>(
+        tab: E,
         key: TabKey,
         session: &Session,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> E {
         let rank = session.tab_rank(key);
         let own = session.tab_terminals(key);
         let color = cx.theme().primary;
@@ -440,6 +440,7 @@ impl Workspace {
                     .min_w_0()
                     .gap_1()
                     .overflow_x_scroll()
+                    .track_scroll(&self.tabs_scroll)
                     .children(tabs)
                     .child(
                         Button::new("new-terminal")

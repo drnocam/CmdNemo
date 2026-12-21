@@ -145,6 +145,14 @@ impl Session {
         tabs
     }
 
+    /// Önde duran sekme.
+    pub fn active_tab(&self) -> Option<TabKey> {
+        if self.layout.is_split() && self.layout.solo().is_none() {
+            return Some(TabKey::Split);
+        }
+        self.layout.focused().map(TabKey::Terminal)
+    }
+
     /// Sekmenin terminalleri; bölünmüş sekmede göz sırasıyla.
     pub fn tab_terminals(&self, tab: TabKey) -> Vec<i64> {
         match tab {
@@ -302,6 +310,9 @@ mod tests {
         assert_eq!(s.layout.slots(), [Some(3), None]);
         assert_eq!(s.tabs(), [One(1), One(2), Split, One(4)]);
         assert_eq!(s.shown_order(), [1, 2, 3, 4]);
+        assert_eq!(s.active_tab(), Some(Split));
+        s.layout.show(4);
+        assert_eq!(s.active_tab(), Some(One(4)));
 
         s.layout.place(1, 1);
         assert_eq!(s.tabs(), [One(2), Split, One(4)]);
