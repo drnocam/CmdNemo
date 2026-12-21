@@ -1,9 +1,12 @@
+# CI main'de başarıyla bitince çalışır; testler orada geçtiği için burada yinelenmez.
 # Cargo.toml'daki sürüm henüz yayımlanmamışsa Linux paketini derler, etiketler ve yayımlar.
 # Yeni sürüm için Cargo.toml'daki sürümü artırıp main'e göndermek yeter.
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -13,15 +16,25 @@ permissions:
 concurrency:
   group: release
 
+env:
+  # CI'ın sınadığı commit; o arada main ilerlemiş olabilir.
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
 jobs:
   check:
-    if: github.ref == 'refs/heads/main'
+    # `push` koşulu, dalının adı da main olan çatal PR'larını dışarıda bırakır.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       needed: ${{ steps.version.outputs.needed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - name: Look for a version that is not released yet
         id: version
         env:
@@ -46,13 +59,21 @@ jobs:
       TAG: ${{ needs.check.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - name: Install system libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo test --locked --workspace
+      # CI'ın önbelleğinde yalnız dev derlemesi var; bu ayrı tutulur.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+      # Elle başlatılınca CI beklenmez.
+      - if: github.event_name == 'workflow_dispatch'
+        run: cargo test --locked --workspace
       - run: cargo build --release --locked
       - name: Package
         run: |
@@ -66,4 +87,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" CmdNemo-*.tar.gz CmdNemo-*.sha256 --target "$GITHUB_SHA" --generate-notes
+        run: gh release create "$TAG" CmdNemo-*.tar.gz CmdNemo-*.sha256 --target "$COMMIT" --generate-notes

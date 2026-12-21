@@ -25,20 +25,23 @@ use serde::{Deserialize, Serialize};
 use turso::{Connection, Database, IntoParams, Row, Value, params};
 
 use crate::{
-    backup::{Backup, Card, Personal},
+    backup::{self, Backup, Card, Personal},
     cards::{CardDetail, CardRun, RUN_LIMIT, Template},
     fuzzy,
     i18n::tr,
     instance,
     notes::{Note, NoteKind, TodoItem},
     seed,
+    vault::{Lock, Sealed, SecretRow},
 };
 
 /// Ertelenmiş yazmaların diske en geç yazılma aralığı.
 pub const BATCH_INTERVAL: Duration = Duration::from_secs(5);
 
-/// Geçmişte tutulan en fazla (benzersiz) komut sayısı, genel ve oturum başına.
+/// Geçmişte tutulan en fazla (benzersiz) komut sayısı, genel ve oturum başına;
+/// kullanıcı [`HISTORY_LIMIT_KEY`] ayarıyla değiştirebilir.
 pub const HISTORY_LIMIT: usize = 1000;
+pub const HISTORY_LIMIT_KEY: &str = "history_limit";
 /// Boş sorguda gösterilen en çok kullanılan kayıt sayısı.
 pub const TOP_LIMIT: usize = 20;
 /// Bulanık aramada dönen en fazla sonuç.
@@ -122,6 +125,18 @@ pub struct Snapshot {
     pub terminals: Vec<TerminalRow>,
     /// Son düzenlemeye göre; sıralamayı arayüz yapar.
     pub notes: Vec<Note>,
+    /// Şifre kasası; parola belirlenmediyse yok.
+    pub vault: Option<Sealed>,
+}
+
+/// Veritabanının ve yanındaki kopyaların diskte kapladığı yer (bayt).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Usage {
+    /// Veritabanı ve günlük dosyası.
+    pub database: u64,
+    /// Programın kendiliğinden aldığı eski kopyalar.
+    pub copies: Vec<PathBuf>,
+    pub copies_size: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -242,6 +257,14 @@ pub enum Op {
     RestoreHistory(DeletedHistory),
     /// Oturum yoksa genel geçmiş, varsa yalnız o oturumun geçmişi.
     ClearHistory(Option<i64>),
+    /// Bu andan (ms) önce kullanılan komutları, verilmezse hepsini, ortak geçmişten ve
+    /// bütün oturumlardan siler, sonra dosyayı küçültür. Silinen kayıt sayısını yanıtlar.
+    CleanHistory(Option<i64>, async_channel::Sender<Result<usize>>),
+    PutLock(Lock),
+    PutSecret(SecretRow),
+    DeleteSecret(i64),
+    /// Kasayı parolası ve bütün kayıtlarıyla siler.
+    ResetVault,
     /// Zaten olanlara dokunmadan ekler; eklenen sayıyı yanıtlar.
     ImportHistory(Vec<HistoryEntry>, async_channel::Sender<usize>),
     SetSetting(String, String),
@@ -407,6 +430,8 @@ fn work(conn: Connection, rx: mpsc::Receiver<Op>, errors: async_channel::Sender<
                         }
                     }
                 }
+                // Günlük dosyası birikmesin; başka bağlantı tutuyorsa sonraki sefere kalır.
+                let _ = block_on(shrink(&conn));
                 break;
             }
         }
@@ -459,6 +484,8 @@ fn copy_records(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::rename(partial, to)
 }
 
+/// Geri yüklemeden önce alınan yedeğin adının başı.
+pub const SAFETY_PREFIX: &str = "cmdnemo-before-restore-";
 const PATH_VARIABLE: &str = "CMDNEMO_DB";
 const FILE_NAME: &str = "commands.db";
 
@@ -572,6 +599,13 @@ async fn migrate(conn: &Connection) -> Result<()> {
             session_id INTEGER,
             updated INTEGER NOT NULL
         )",
+        // Tek satırdır; sütunlar için bkz. vault.rs
+        "CREATE TABLE IF NOT EXISTS vault (
+            id INTEGER PRIMARY KEY,
+            salt BLOB NOT NULL,
+            key BLOB NOT NULL
+        )",
+        "CREATE TABLE IF NOT EXISTS secrets (id INTEGER PRIMARY KEY, data BLOB NOT NULL)",
     ] {
         conn.execute(sql, ()).await?;
     }
@@ -732,7 +766,63 @@ async fn load(conn: &Connection) -> Result<Snapshot> {
         )
         .await?,
         notes: load_notes(conn).await?,
+        vault: load_vault(conn).await?,
     })
+}
+
+async fn load_vault(conn: &Connection) -> Result<Option<Sealed>> {
+    let locks = select(
+        conn,
+        "SELECT salt, key FROM vault WHERE id = 1",
+        (),
+        |row| {
+            Ok(Lock {
+                salt: row.get(0)?,
+                key: row.get(1)?,
+            })
+        },
+    )
+    .await?;
+    let Some(lock) = locks.into_iter().next() else {
+        return Ok(None);
+    };
+    let secrets = select(
+        conn,
+        "SELECT id, data FROM secrets ORDER BY id",
+        (),
+        |row| {
+            Ok(SecretRow {
+                id: row.get(0)?,
+                data: row.get(1)?,
+            })
+        },
+    )
+    .await?;
+    Ok(Some(Sealed { lock, secrets }))
+}
+
+async fn put_lock(conn: &Connection, lock: &Lock) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO vault (id, salt, key) VALUES (1, ?1, ?2)",
+        params![lock.salt.clone(), lock.key.clone()],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn put_secret(conn: &Connection, row: &SecretRow) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO secrets (id, data) VALUES (?1, ?2)",
+        params![row.id, row.data.clone()],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn reset_vault(conn: &Connection) -> Result<()> {
+    conn.execute("DELETE FROM secrets", ()).await?;
+    conn.execute("DELETE FROM vault", ()).await?;
+    Ok(())
 }
 
 async fn load_notes(conn: &Connection) -> Result<Vec<Note>> {
@@ -888,11 +978,26 @@ async fn apply(conn: &Connection, op: Op) -> Result<()> {
             )
             .await?;
         }
+        Op::CleanHistory(before, reply) => {
+            let _ = reply.try_send(clean_history(conn, before).await);
+        }
+        Op::PutLock(lock) => put_lock(conn, &lock).await?,
+        Op::PutSecret(row) => put_secret(conn, &row).await?,
+        Op::DeleteSecret(id) => {
+            conn.execute("DELETE FROM secrets WHERE id = ?1", params![id])
+                .await?;
+        }
+        Op::ResetVault => atomically(conn, reset_vault(conn)).await?,
         Op::ImportHistory(entries, reply) => {
             let added = import_history(conn, &entries).await?;
             let _ = reply.try_send(added);
         }
-        Op::SetSetting(key, value) => put_setting(conn, &key, &value).await?,
+        Op::SetSetting(key, value) => {
+            put_setting(conn, &key, &value).await?;
+            if key == HISTORY_LIMIT_KEY {
+                prune_all(conn).await?;
+            }
+        }
         Op::PutSession(row) => put_session(conn, &row).await?,
         Op::DeleteSession(id) => {
             atomically(conn, async {
@@ -1356,6 +1461,7 @@ async fn export(conn: &Connection, everything: bool) -> Result<Backup> {
             )
             .await?,
             notes: Some(snapshot.notes),
+            vault: snapshot.vault,
         })
     } else {
         None
@@ -1365,7 +1471,6 @@ async fn export(conn: &Connection, everything: bool) -> Result<Backup> {
         specs: snapshot.specs,
         cards,
         personal,
-        ..Default::default()
     })
 }
 
@@ -1373,7 +1478,7 @@ async fn restore(conn: &Connection, backup: &Backup, mode: &RestoreMode) -> Resu
     if let RestoreMode::Replace(current) = mode {
         export(conn, true)
             .await?
-            .write(current)
+            .write(current, None)
             .with_context(|| tr!("backup.safety_failed", path = current.display()))?;
     }
     atomically(conn, async {
@@ -1508,6 +1613,13 @@ async fn replace_personal(conn: &Connection, personal: &Personal) -> Result<()> 
                 .await?;
         }
     }
+    if let Some(vault) = &personal.vault {
+        reset_vault(conn).await?;
+        put_lock(conn, &vault.lock).await?;
+        for row in &vault.secrets {
+            put_secret(conn, row).await?;
+        }
+    }
     for entry in &personal.history {
         conn.execute(
             "INSERT OR REPLACE INTO history (command, last_used, use_count) VALUES (?1, ?2, ?3)",
@@ -1615,9 +1727,105 @@ async fn record(conn: &Connection, session: Option<i64>, command: &str, time: i6
     }
     Ok(())
 }
+
+async fn history_limit(conn: &Connection) -> Result<i64> {
+    let chosen = scalar(
+        conn,
+        "SELECT CAST(value AS INTEGER) FROM settings WHERE key = ?1",
+        params![HISTORY_LIMIT_KEY],
+    )
+    .await?;
+    Ok(if chosen > 0 {
+        chosen
+    } else {
+        HISTORY_LIMIT as i64
+    })
+}
+
+/// Sınır düşürülünce ortak geçmişi ve bütün oturumlarınkini kısaltır.
+async fn prune_all(conn: &Connection) -> Result<()> {
+    prune(conn, None).await?;
+    let sessions: Vec<i64> = select(
+        conn,
+        "SELECT DISTINCT session_id FROM session_history",
+        (),
+        |row| row.get(0),
+    )
+    .await?;
+    for session in sessions {
+        prune(conn, Some(session)).await?;
+    }
+    Ok(())
+}
+
+async fn clean_history(conn: &Connection, before: Option<i64>) -> Result<usize> {
+    let before = before.unwrap_or(i64::MAX);
+    let removed = atomically(conn, async {
+        let mut removed = 0;
+        for table in ["history", "session_history"] {
+            removed += conn
+                .execute(
+                    format!("DELETE FROM {table} WHERE last_used < ?1"),
+                    params![before],
+                )
+                .await?;
+        }
+        Ok(removed as usize)
+    })
+    .await?;
+    shrink(conn).await?;
+    Ok(removed)
+}
+
+/// Günlük dosyasını (`-wal`) veritabanına işleyip boşaltır.
+async fn shrink(conn: &Connection) -> Result<()> {
+    select(conn, "PRAGMA wal_checkpoint(TRUNCATE)", (), |_| Ok(())).await?;
+    Ok(())
+}
+
+/// `path` veritabanının ve yanındaki kopyaların kapladığı yer.
+pub fn usage(path: &Path) -> std::io::Result<Usage> {
+    let base = path.file_name().unwrap_or_default().to_string_lossy();
+    let dir = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut usage = Usage::default();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let meta = entry.metadata()?;
+        if !meta.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_copy(&name, &base) {
+            usage.copies.push(entry.path());
+            usage.copies_size += meta.len();
+        } else if name == *base || name == format!("{base}-wal") || name == format!("{base}-shm") {
+            usage.database += meta.len();
+        }
+    }
+    usage.copies.sort();
+    Ok(usage)
+}
+
+/// Sürüm geçişinde ([`backup`]) ya da geri yüklemeden önce alınmış kopya mı?
+fn is_copy(name: &str, base: &str) -> bool {
+    let upgrade = name
+        .strip_prefix(base)
+        .and_then(|rest| rest.strip_prefix(".v"))
+        .and_then(|rest| rest.split_once(".bak"))
+        .is_some_and(|(version, side)| {
+            version.parse::<u32>().is_ok() && matches!(side, "" | "-wal" | "-shm")
+        });
+    let restore = name.starts_with(SAFETY_PREFIX)
+        && (name.ends_with(".json") || name.ends_with(&format!(".{}", backup::EXTENSION)));
+    upgrade || restore
+}
+
 /// Sınır aşılmışsa en eski kayıtları siler.
 async fn prune(conn: &Connection, session: Option<i64>) -> Result<()> {
-    let limit = HISTORY_LIMIT as i64;
+    let limit = history_limit(conn).await?;
     match session {
         None => {
             if scalar(conn, "SELECT COUNT(*) FROM history", ()).await? > limit {
@@ -1716,7 +1924,7 @@ async fn restore_history(conn: &Connection, deleted: &DeletedHistory) -> Result<
 async fn import_history(conn: &Connection, entries: &[HistoryEntry]) -> Result<usize> {
     atomically(conn, async {
         let current = scalar(conn, "SELECT COUNT(*) FROM history", ()).await?;
-        let mut room = HISTORY_LIMIT.saturating_sub(current.max(0) as usize);
+        let mut room = (history_limit(conn).await? - current).max(0) as usize;
         let mut added = 0;
         for entry in entries {
             if room == 0 {
@@ -2619,15 +2827,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = used_store(&dir.path().join("a.db"));
         source.send(Op::PutNote(note(1, "not", Some(7))));
-        let file = dir.path().join("yedek.json");
-        export(&source, true).write(&file).unwrap();
-        let backup = Backup::read(&file).unwrap();
+        let file = dir.path().join("yedek.cnemo");
+        export(&source, true).write(&file, None).unwrap();
+        let backup = read_backup(&file);
         assert_eq!(backup, export(&source, true));
 
         let path = dir.path().join("b.db");
         let (store, _) = open(&path);
         store.send(Op::PutNote(note(9, "yerel", None)));
-        let safety = dir.path().join("onceki.json");
+        let safety = dir.path().join("onceki.cnemo");
         restore(&store, &backup, RestoreMode::Replace(safety)).unwrap();
         drop(store);
 
@@ -2645,7 +2853,7 @@ mod tests {
         let path = dir.path().join("b.db");
         let (store, _) = open(&path);
         store.send(Op::PutNote(note(1, "yerel", Some(7))));
-        let safety = dir.path().join("onceki.json");
+        let safety = dir.path().join("onceki.cnemo");
         restore(&store, &commands, RestoreMode::Replace(safety)).unwrap();
         drop(store);
 
@@ -2665,12 +2873,125 @@ mod tests {
         let path = dir.path().join("b.db");
         let (store, _) = open(&path);
         store.send(Op::PutNote(note(1, "yerel", Some(7))));
-        let safety = dir.path().join("onceki.json");
+        let safety = dir.path().join("onceki.cnemo");
         restore(&store, &backup, RestoreMode::Replace(safety)).unwrap();
         drop(store);
 
         let (_, snapshot) = open(&path);
         assert_eq!(snapshot.notes, vec![note(1, "yerel", None)]);
+    }
+
+    fn read_backup(path: &Path) -> Backup {
+        match Backup::read(path).unwrap() {
+            backup::File::Open(backup) => *backup,
+            backup::File::Locked(_) => panic!("parolasız olmalı"),
+        }
+    }
+
+    fn sealed() -> Sealed {
+        Sealed {
+            lock: Lock {
+                salt: vec![0, 1, 255],
+                key: vec![7; 40],
+            },
+            secrets: vec![SecretRow {
+                id: 2,
+                data: vec![0, 200, 3],
+            }],
+        }
+    }
+
+    #[test]
+    fn vault_is_kept_backed_up_and_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.db");
+        let (store, snapshot) = open(&path);
+        assert_eq!(snapshot.vault, None);
+        store.send(Op::PutLock(sealed().lock));
+        store.send(Op::PutSecret(sealed().secrets[0].clone()));
+        store.send(Op::PutSecret(SecretRow {
+            id: 3,
+            data: vec![1],
+        }));
+        store.send(Op::DeleteSecret(3));
+        assert!(export(&store, false).personal.is_none());
+        let file = dir.path().join("yedek.cnemo");
+        export(&store, true).write(&file, None).unwrap();
+        drop(store);
+
+        let (store, snapshot) = open(&path);
+        assert_eq!(snapshot.vault, Some(sealed()));
+        store.send(Op::ResetVault);
+        drop(store);
+        let (store, snapshot) = open(&path);
+        assert_eq!(snapshot.vault, None);
+
+        let safety = dir.path().join("onceki.cnemo");
+        restore(&store, &read_backup(&file), RestoreMode::Replace(safety)).unwrap();
+        drop(store);
+        assert_eq!(open(&path).1.vault, Some(sealed()));
+    }
+
+    #[test]
+    fn cleaning_removes_old_history_and_empties_the_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("commands.db");
+        let (store, _) = open(&path);
+        for (command, time) in [("eski", 10), ("yeni", 100)] {
+            store.send(Op::Record {
+                session: Some(1),
+                command: command.into(),
+                time,
+            });
+        }
+        let clean = |before| ask(&store, |tx| Op::CleanHistory(before, tx)).unwrap();
+        assert_eq!(clean(Some(100)), 2);
+        let left = search(&store, history_scope(None), "").hits;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].command, "yeni");
+        let wal = std::fs::metadata(dir.path().join("commands.db-wal"));
+        assert_eq!(wal.map_or(0, |meta| meta.len()), 0);
+        assert_eq!(clean(None), 2);
+        assert_eq!(search(&store, history_scope(Some(1)), "").total, 0);
+    }
+
+    #[test]
+    fn history_limit_can_be_lowered() {
+        let (store, _) = Store::open(None, async_channel::unbounded().0).unwrap();
+        for n in 0..5 {
+            store.send(Op::Record {
+                session: Some(1),
+                command: format!("komut {n}"),
+                time: n,
+            });
+        }
+        store.send(Op::SetSetting(HISTORY_LIMIT_KEY.into(), "2".into()));
+        for session in [None, Some(1)] {
+            let found = search(&store, history_scope(session), "");
+            assert_eq!(found.total, 2);
+            assert!(found.hits.iter().any(|hit| hit.command == "komut 4"));
+        }
+    }
+
+    #[test]
+    fn usage_counts_only_our_own_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "commands.db",
+            "commands.db-wal",
+            "commands.db.v4.bak",
+            "commands.db.v4.bak-wal",
+            "cmdnemo-before-restore-2026-12-20-214834.json",
+            "cmdnemo-before-restore-2026-12-21-214834.cnemo",
+            "commands.db.elle.bak",
+            "cmdnemo-full-2026-12-20.cnemo",
+            "not.txt",
+        ] {
+            std::fs::write(dir.path().join(name), "abc").unwrap();
+        }
+        let usage = usage(&dir.path().join("commands.db")).unwrap();
+        assert_eq!(usage.database, 6);
+        assert_eq!((usage.copies.len(), usage.copies_size), (4, 12));
     }
 
     fn export(store: &Store, everything: bool) -> Backup {
@@ -2716,18 +3037,18 @@ mod tests {
     fn full_backup_round_trips_and_stops_later_writes() {
         let dir = tempfile::tempdir().unwrap();
         let source = used_store(&dir.path().join("a.db"));
-        let file = dir.path().join("yedek.json");
-        export(&source, true).write(&file).unwrap();
-        let backup = Backup::read(&file).unwrap();
+        let file = dir.path().join("yedek.cnemo");
+        export(&source, true).write(&file, None).unwrap();
+        let backup = read_backup(&file);
         assert_eq!(backup, export(&source, true));
 
         let path = dir.path().join("b.db");
         let (store, _) = open(&path);
         put_card(&store, card("eski", "x"), vec![template("e", "echo eski")]);
         let before = export(&store, true);
-        let safety = dir.path().join("onceki.json");
+        let safety = dir.path().join("onceki.cnemo");
         restore(&store, &backup, RestoreMode::Replace(safety.clone())).unwrap();
-        assert_eq!(Backup::read(&safety).unwrap(), before);
+        assert_eq!(read_backup(&safety), before);
         // Ekrandaki eski oturumun geç kalan yazması yok sayılır.
         store.send(Op::DeleteSession(7));
         drop(store);
@@ -2741,14 +3062,14 @@ mod tests {
     fn commands_backup_has_no_personal_data_and_keeps_sessions_when_restored() {
         let dir = tempfile::tempdir().unwrap();
         let store = used_store(&dir.path().join("a.db"));
-        let file = dir.path().join("komutlar.json");
+        let file = dir.path().join("komutlar.cnemo");
         let backup = export(&store, false);
-        backup.write(&file).unwrap();
-        let text = std::fs::read_to_string(&file).unwrap();
+        backup.write(&file, None).unwrap();
+        let text = serde_json::to_string(&read_backup(&file)).unwrap();
         assert!(text.contains("echo a") && !text.contains("gizli") && !text.contains("/tmp"));
 
         put_card(&store, card("yeni", "x"), vec![template("y", "echo y")]);
-        let mode = RestoreMode::Replace(dir.path().join("onceki.json"));
+        let mode = RestoreMode::Replace(dir.path().join("onceki.cnemo"));
         let restored = restore(&store, &backup, mode).unwrap();
         assert_eq!(restored.snapshot.sessions.len(), 1);
         assert_eq!(all_cards(&store).total, backup.cards.len());
@@ -2792,7 +3113,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (store, _) = open(&dir.path().join("a.db"));
         let total = all_cards(&store).total;
-        let nowhere = RestoreMode::Replace(dir.path().join("yok/onceki.json"));
+        let nowhere = RestoreMode::Replace(dir.path().join("yok/onceki.cnemo"));
         assert!(restore(&store, &Backup::default(), nowhere).is_err());
         assert_eq!(all_cards(&store).total, total);
     }

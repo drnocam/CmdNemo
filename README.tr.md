@@ -62,7 +62,12 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 - **Dilini konuşur.** Türkçe ve İngilizce; Ayarlar'dan, yeniden başlatmadan değişir.
 - **Yedekler ve geri yükler.** Her şeyi ya da paylaşmak için yalnız komutları tek dosyaya kaydet,
   istediğin bilgisayarda geri yükle.
-- **Yerel kalır.** Her şey bilgisayarındaki tek bir veritabanı dosyasındadır.
+- **Şifrelerini saklar.** Kendi parolanla açılan şifreli kasadan şifreyi tek tıkla terminale
+  yapıştır. [Ayrıntısı aşağıda.](#şifrelerim-kilitli-kasa)
+- **Yapay zekâya sorar.** Ne yapmak istediğini yaz, komutları kart olarak al. Claude, OpenAI,
+  Ollama, OpenRouter ya da uyumlu başka bir hizmet. [Ayrıntısı aşağıda.](#yapay-zekâ-komutu-tarif-et)
+- **Yerel kalır.** Her şey bilgisayarındaki tek bir veritabanı dosyasındadır. Yalnız yapay zekâya
+  sorduğun sorular seçtiğin hizmete gider; hizmet seçmezsen hiçbir şey gitmez.
 
 ## Yakından bakış
 
@@ -109,6 +114,29 @@ Ayrıca:
 - İstersen notu bir oturuma bağla, *Bu oturum* ile yalnız onun notlarını gör. Oturumu silersen
   not kalır.
 - Arama başlıklara, metne ve maddelere bakar. Silinen not *Geri al* ile döner.
+
+### Şifrelerim: kilitli kasa
+
+- *Komutlar → Şifrelerim* sunucu ve hesap şifrelerini tutar. Tıklayınca etkin terminale
+  yapıştırılır; Enter'a sen basarsın, pano kullanılmaz.
+- Kasa parolasını ilk kullanımda sen belirlersin; hiçbir yerde saklanmaz. Unutursan kasayı
+  sıfırlarsın: içindeki şifreler silinir, geri kalan her şey durur.
+- 10 dakika kullanılmayınca ve program kapanınca kilitlenir.
+- Kayıtlar, adları dahil, XChaCha20-Poly1305 ile şifrelenir; anahtar parolandan Argon2id ile
+  türetilir.
+- Parola sorusuna değil de komut satırına yapıştırılan şifre ekranda görünür ve o komutla
+  geçmişe girer.
+
+### Yapay zekâ: komutu tarif et
+
+- *Yapay zekâ* sekmesini aç ve hizmet seç. Claude, OpenAI, Ollama ve OpenRouter'ın adresi hazır
+  gelir; *Diğer* ile OpenAI uyumlu ya da Claude Messages biçimindeki her adres kullanılabilir.
+- Yanıttaki komutlar yapıştırılacak, çalıştırılacak ya da kaydedilecek kartlara dönüşür. Hiçbiri
+  kendiliğinden çalışmaz. Yıkıcı görünenler işaretlenir ve yalnız yapıştırılır; bu denetim
+  kabadır, çalıştırmadan önce oku.
+- Sorun, sistemin ve kabuğunun adı ve bulunduğun klasör gönderilir. *Çıktıyı ekle* seçili metni
+  ya da terminalin son 100 satırını katar; önce içinde gizli bilgi olmadığına bak.
+- API anahtarı kasada saklanır. Yazışma kaydedilmez.
 
 ### Düzen: satır × sütun
 
@@ -200,8 +228,8 @@ cargo run --release   # ya da yalnızca dene
 Boş listeyle başlamak zorunda değilsin: hazır yedekteki komutları kullanabilirsin. İçinde 76
 kartta 235 açıklamalı komut var.
 
-1. [commands-tr.json](backups/commands-tr.json) dosyasını indir
-   ([İngilizcesi](backups/commands-en.json)); ikisi de paketin `backups` klasöründe bulunur.
+1. [commands-tr.cnemo](backups/commands-tr.cnemo) dosyasını indir
+   ([İngilizcesi](backups/commands-en.cnemo)); ikisi de paketin `backups` klasöründe bulunur.
 2. Ayarlar'ı aç (Ctrl+,), *Komutlar ve veriler* satırında *Geri yükle…* düğmesine basıp dosyayı seç.
 3. *Komutları ekle* de. Yalnız sende olmayanlar eklenir.
 
@@ -259,8 +287,9 @@ değişkenini kullan. Geçmişte hassas metin olabileceğinden klasörü yalnız
 
 Ayarlar'daki *Komutlar ve veriler* satırından:
 
-- **Yedekle → Her şey:** komutlar, oturumlar, notlar, geçmiş ve ayarlar. Hassas metin içerebilir,
-  paylaşma.
+- **Yedekle → Her şey:** komutlar, oturumlar, notlar, geçmiş, ayarlar ve şifreli hâliyle kasa.
+  Hassas metin içerebilir, paylaşma. İstersen yedeğe parola koyabilirsin; o parola unutulursa
+  yedek açılamaz.
 - **Yedekle → Yalnız komutlar:** kartlar, kalıplar, kendi tanımların ve kategorilerin. Oturumlar,
   notlar, geçmiş ve son komutlar yazılmaz, bu yüzden paylaşabilirsin. Önce kendi eklediğin komutlarda
   sunucu adı ya da parola olmadığına bak.
@@ -270,8 +299,16 @@ Ayarlar'daki *Komutlar ve veriler* satırından:
   başlar.
 
 Değiştirmeden önce şu anki verilerin, veritabanının yanına
-`cmdnemo-before-restore-<tarih>.json` adıyla kaydedilir; vazgeçersen onu geri yükle. Yedekler düz
-JSON dosyasıdır.
+`cmdnemo-before-restore-<tarih>.cnemo` adıyla kaydedilir; vazgeçersen onu geri yükle. Yedekler
+`.cnemo` uzantılı ikili dosyalardır (zstd ile sıkıştırılmış CBOR). 0.8.0 ve öncesinin JSON
+yedekleri artık açılmaz.
+
+### Yer açma
+
+Ayarlar'daki *Depolama* bölümü kaplanan yeri gösterir. Geçmişin tümünü ya da 30 veya 90 günden
+eskisini silebilir, saklanacak en fazla komut sayısını seçebilir, programın sürüm geçişlerinde ve
+geri yüklemelerde aldığı eski kopyaları kaldırabilirsin. Veritabanı dosyası silmeyle küçülmez,
+boşalan yer yeni kayıtlarda kullanılır; silinen metin üzerine yazılana dek dosyada kalabilir.
 
 Eski sürümden geçerken veritabanı önce `commands.db.v<sürüm>.bak` olarak kopyalanır, sonra hazır
 komutlar bir kez eklenir; sildiklerin geri gelmez.

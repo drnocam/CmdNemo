@@ -328,6 +328,11 @@ impl TerminalView {
         self.pending = template::names(text);
     }
 
+    /// Şifreyi yapıştırır: Enter'a basılmaz, panoya ve geçmişe girmez.
+    pub fn paste_secret(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.paste_text(text, cx);
+    }
+
     /// İstemde bekleyen kabuğu klasöre götürür. Yol güvenle yazılamıyorsa `false`.
     pub fn change_dir(&mut self, dir: &Path, cx: &mut Context<Self>) -> bool {
         let Some(command) = shell::cd_command(dir) else {

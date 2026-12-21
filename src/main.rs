@@ -2,11 +2,15 @@
 #![allow(non_snake_case)]
 
 mod about;
+mod ai;
+mod ai_form;
+mod ai_panel;
 mod backup;
 mod backup_view;
 mod builder;
 mod cards;
 mod chain_editor;
+mod crypto;
 mod db;
 mod form;
 mod fuzzy;
@@ -19,6 +23,7 @@ mod note_form;
 mod notes;
 mod notes_panel;
 mod panel;
+mod password;
 mod seed;
 mod settings;
 mod shell;
@@ -30,6 +35,8 @@ mod terminal;
 mod theme;
 mod ui;
 mod update;
+mod vault;
+mod vault_view;
 mod workspace;
 
 use std::{borrow::Cow, path::Path, sync::Arc};
@@ -40,7 +47,9 @@ use gpui_kit::{
     *,
 };
 
-use crate::{db::Store, i18n::tr, library::Library, shell::Integration, workspace::Workspace};
+use crate::{
+    db::Store, i18n::tr, library::Library, shell::Integration, vault::Vault, workspace::Workspace,
+};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -58,16 +67,22 @@ icon_assets!(
         Grid2x2,
         GripVertical,
         Import,
+        KeyRound,
         LayoutGrid,
         ListTodo,
+        Lock,
+        Paperclip,
         StickyNote,
         Pencil,
         Power,
         Rows2,
+        Send,
         SlidersHorizontal,
+        Sparkles,
         SquareArrowOutUpRight,
         Terminal,
         Trash,
+        TriangleAlert,
         Ungroup,
         X,
         ZoomIn,
@@ -153,7 +168,9 @@ fn open(
         std::mem::take(&mut snapshot.sessions),
         std::mem::take(&mut snapshot.terminals),
     );
+    let sealed = snapshot.vault.take();
     let library = cx.new(|_| Library::new(store, snapshot));
+    let vault = cx.new(|_| Vault::new(library.clone(), sealed));
 
     let settings = library.read(cx);
     let name = settings
@@ -251,7 +268,7 @@ fn open(
                 }
             })
             .detach();
-        cx.new(|cx| Workspace::new(library, integration, sessions, window, cx))
+        cx.new(|cx| Workspace::new(library, vault, integration, sessions, window, cx))
     })
     .detach_and_log_err(cx);
     Ok(())

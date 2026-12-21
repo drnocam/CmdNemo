@@ -63,7 +63,12 @@ All of it is still there after you close a session or the app.
 - **Speaks your language.** English and Turkish, switchable in Settings without a restart.
 - **Backs up and restores.** Save everything, or only the commands to share, to one file and
   load it on any computer.
-- **Stays local.** Everything is in one database file on your computer.
+- **Keeps your passwords.** Paste a password into the terminal with one click, from an encrypted
+  vault that opens with your own password. [More below.](#passwords-a-locked-vault)
+- **Asks an AI.** Write what you want to do and get commands as cards. Works with Claude, OpenAI,
+  Ollama, OpenRouter or any compatible service. [More below.](#ai-describe-the-command)
+- **Stays local.** Everything is in one database file on your computer. Only the questions you ask
+  the AI go to the service you choose; if you choose none, nothing is sent.
 
 ## A closer look
 
@@ -111,6 +116,29 @@ There is more:
 - Tie a note to a session if you like, and use *This session* to see only its notes. Deleting
   the session keeps the note.
 - Search covers titles, text and to-do items. A deleted note can be brought back with *Undo*.
+
+### Passwords: a locked vault
+
+- *Commands → Passwords* holds server and account passwords. Click one to paste it into the active
+  terminal; you press Enter yourself, and the clipboard is not used.
+- You choose the vault password the first time. It is not stored anywhere. If you forget it, reset
+  the vault: the passwords in it are deleted, everything else stays.
+- The vault locks after 10 minutes without use and when the application closes.
+- Entries, names included, are encrypted with XChaCha20-Poly1305; the key comes from your password
+  through Argon2id.
+- A password pasted into a command line, not a password prompt, is visible and goes into history
+  with that command.
+
+### AI: describe the command
+
+- Open the *AI* tab and choose a service. Claude, OpenAI, Ollama and OpenRouter have their address
+  filled in; *Other* takes any OpenAI compatible or Claude Messages address.
+- Commands in the answer become cards to paste, run or save. Nothing runs by itself. Commands that
+  look destructive are marked and can only be pasted; the check is a rough one, so read before
+  you run.
+- Your question, the names of your system and shell, and the current folder are sent. *Attach
+  output* adds the selected text or the last 100 lines of the terminal; check it for secrets first.
+- The API key is kept in the vault. The conversation is not saved.
 
 ### Layout: rows × columns
 
@@ -201,8 +229,8 @@ cargo run --release   # or just try it
 You don't have to start from an empty list: use the commands in the ready-made backup. It holds
 235 described commands on 76 cards.
 
-1. Download [commands-en.json](backups/commands-en.json)
-   ([Turkish](backups/commands-tr.json)); both are also in the `backups` folder of the package.
+1. Download [commands-en.cnemo](backups/commands-en.cnemo)
+   ([Turkish](backups/commands-tr.cnemo)); both are also in the `backups` folder of the package.
 2. Open Settings (Ctrl+,) and choose *Restore…* next to *Commands and data*, then pick the file.
 3. Choose *Add commands*. Only the ones you don't have are added.
 
@@ -260,8 +288,9 @@ another file. History can contain sensitive text, so the folder is readable only
 
 In Settings, next to *Commands and data*:
 
-- **Back up → Everything:** commands, sessions, notes, history and settings. It can contain sensitive
-  text; keep it to yourself.
+- **Back up → Everything:** commands, sessions, notes, history, settings and the vault in its
+  encrypted form. It can contain sensitive text; keep it to yourself. You can protect the backup
+  with a password; if you forget it, the backup cannot be opened.
 - **Back up → Commands only:** cards, templates, your definitions and categories. Sessions,
   notes, history and recent commands are left out, so you can share it. Check first that your own
   commands hold no server name or password.
@@ -270,7 +299,15 @@ In Settings, next to *Commands and data*:
   your sessions, notes and history, a full one replaces everything and restarts the application.
 
 Before replacing, your current data is saved next to the database as
-`cmdnemo-before-restore-<date>.json`; restore that file to undo it. Backups are plain JSON.
+`cmdnemo-before-restore-<date>.cnemo`; restore that file to undo it. Backups are binary `.cnemo`
+files (CBOR compressed with zstd). JSON backups from 0.8.0 and earlier can no longer be opened.
+
+### Freeing up space
+
+The *Storage* section in Settings shows how much space is used. You can delete all history or only
+what is older than 30 or 90 days, choose how many commands to keep, and remove the old copies the
+application made before upgrades and restores. The database file itself does not shrink; the freed
+space is reused, and deleted text can stay in the file until it is overwritten.
 
 When you update from an older version, the database is first copied to
 `commands.db.v<version>.bak`, then the starter commands are added once; the ones you delete

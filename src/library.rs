@@ -353,6 +353,23 @@ impl Library {
         rx
     }
 
+    /// Yanıtı ya da bellekte karşılığı olmayan yazma; kasa bunu kullanır.
+    pub fn write(&self, op: Op) {
+        self.store.send(op);
+    }
+
+    /// Geçmişi ortak listeden ve bütün oturumlardan siler, bkz. [`Op::CleanHistory`].
+    pub fn clean_history(
+        &mut self,
+        before: Option<i64>,
+        cx: &mut Context<Self>,
+    ) -> Receiver<anyhow::Result<usize>> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::CleanHistory(before, tx));
+        cx.notify();
+        rx
+    }
+
     pub fn put_session(&self, row: SessionRow) {
         self.store.send(Op::PutSession(row));
     }

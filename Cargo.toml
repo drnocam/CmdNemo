@@ -3,7 +3,7 @@ members = ["crates/*"]
 
 [package]
 name = "CmdNemo"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.100"
 description = "A desktop terminal that remembers your commands"
@@ -35,6 +35,15 @@ sha2 = "0.11"
 tempfile = "3"
 turso = { version = "0.8.4", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+ciborium = "0.2"
+zstd = "0.14"
+argon2 = "0.6"
+chacha20poly1305 = "0.11"
+zeroize = "1"
+getrandom = "0.4"
+serde_bytes = "0.11"
+anthropic = "0.4.0"
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"] }
 
 [build-dependencies]
 winresource = "0.1"

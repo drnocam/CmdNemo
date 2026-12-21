@@ -4,9 +4,10 @@
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
-        button::Button,
+        button::{Button, ButtonVariant},
         h_flex,
         menu::{DropdownMenu as _, PopupMenuItem},
+        notification::Notification,
         select::{SearchableVec, Select, SelectEvent, SelectState},
         switch::Switch,
         v_flex,
@@ -17,8 +18,9 @@ use gpui_kit::{
 
 use crate::{
     backup_view,
+    db::{self, HISTORY_LIMIT, HISTORY_LIMIT_KEY, Usage},
     i18n::{self, tr},
-    library::Library,
+    library::{Library, now},
     terminal::Palette,
     theme, update,
 };
@@ -37,6 +39,24 @@ struct SettingsView {
     _fonts: [Subscription; 2],
     /// Her temanın terminal renkleri, önizleme için.
     palettes: Vec<(SharedString, Palette)>,
+    /// Diskte kaplanan yer; ölçülemediyse yok.
+    usage: Option<Usage>,
+}
+
+/// Seçilebilen geçmiş sınırları.
+const HISTORY_LIMITS: [usize; 4] = [500, HISTORY_LIMIT, 2500, 5000];
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+fn measure() -> Option<Usage> {
+    db::usage(&db::default_path().ok()?).ok()
+}
+
+/// "1,8 MB" biçiminde boyut.
+fn size_text(bytes: u64) -> String {
+    match bytes {
+        0..1_000_000 => format!("{} KB", bytes.div_ceil(1000)),
+        _ => format!("{:.1} MB", bytes as f64 / 1e6),
+    }
 }
 
 pub fn open(library: Entity<Library>, window: &mut Window, cx: &mut App) {
@@ -116,7 +136,196 @@ impl SettingsView {
                     (name, palette)
                 })
                 .collect(),
+            usage: measure(),
         }
+    }
+
+    /// `days` günden eski geçmişi, verilmezse hepsini siler; önce sorar.
+    fn confirm_clean(&mut self, days: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
+        let this = cx.entity();
+        let title = match days {
+            Some(days) => tr!("storage.clean_old_title", days = days),
+            None => tr!("storage.clean_all_title"),
+        };
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let this = this.clone();
+            dialog
+                .title(title.clone())
+                .description(tr!("storage.clean_text"))
+                .confirm()
+                .ok_text(tr!("command.clear"))
+                .ok_variant(ButtonVariant::Danger)
+                .cancel_text(tr!("common.cancel"))
+                .on_ok(move |_, window, cx| {
+                    this.update(cx, |this, cx| this.clean(days, window, cx));
+                    true
+                })
+        });
+    }
+
+    fn clean(&mut self, days: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
+        let before = days.map(|days| now() - days * DAY);
+        let rx = self
+            .library
+            .update(cx, |library, cx| library.clean_history(before, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(cleaned) = rx.recv().await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.usage = measure();
+                cx.notify();
+                window.push_notification(
+                    match cleaned {
+                        Ok(count) => Notification::success(tr!("storage.cleaned", count = count)),
+                        Err(err) => Notification::error(format!("{err:#}"))
+                            .title(tr!("storage.clean_failed")),
+                    },
+                    cx,
+                );
+            });
+        })
+        .detach();
+    }
+
+    /// Listelenen kopyaları siler; önce adlarını gösterip sorar.
+    fn confirm_remove_copies(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(usage) = self.usage.clone() else {
+            return;
+        };
+        let names: Vec<SharedString> = usage
+            .copies
+            .iter()
+            .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned().into()))
+            .collect();
+        let this = cx.entity();
+        window.open_alert_dialog(cx, move |dialog, _, cx| {
+            let (this, copies) = (this.clone(), usage.copies.clone());
+            dialog
+                .title(tr!("storage.copies_title"))
+                .description(tr!("storage.copies_text"))
+                .child(
+                    v_flex()
+                        .id("storage-copies")
+                        .max_h(px(200.))
+                        .overflow_y_scroll()
+                        .text_xs()
+                        .font_family(cx.theme().mono_font_family.clone())
+                        .children(names.clone()),
+                )
+                .confirm()
+                .ok_text(tr!("common.delete"))
+                .ok_variant(ButtonVariant::Danger)
+                .cancel_text(tr!("common.cancel"))
+                .on_ok(move |_, window, cx| {
+                    let failed = copies
+                        .iter()
+                        .filter_map(|path| std::fs::remove_file(path).err())
+                        .next();
+                    this.update(cx, |this, cx| {
+                        this.usage = measure();
+                        cx.notify();
+                    });
+                    if let Some(err) = failed {
+                        window.push_notification(
+                            Notification::error(err.to_string()).title(tr!("storage.clean_failed")),
+                            cx,
+                        );
+                    }
+                    true
+                })
+        });
+    }
+
+    fn render_storage(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let limit = self
+            .library
+            .read(cx)
+            .setting(HISTORY_LIMIT_KEY)
+            .and_then(|limit| limit.parse().ok())
+            .unwrap_or(HISTORY_LIMIT);
+        let (clean, limits) = (cx.entity(), cx.entity());
+        let usage = self.usage.clone().unwrap_or_default();
+        let line = |text: SharedString| {
+            h_flex()
+                .justify_between()
+                .child(div().text_xs().text_color(muted).child(text))
+        };
+        v_flex()
+            .gap_2()
+            .child(div().text_sm().child(tr!("storage.label")))
+            .child(
+                line(tr!("storage.database", size = size_text(usage.database))).child(
+                    Button::new("storage-clean")
+                        .outline()
+                        .small()
+                        .label(tr!("storage.clean"))
+                        .dropdown_caret(true)
+                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                            [Some(90), Some(30), None].into_iter().fold(
+                                menu,
+                                |menu, days: Option<i64>| {
+                                    let this = clean.clone();
+                                    let label = match days {
+                                        Some(days) => tr!("storage.older", days = days),
+                                        None => tr!("storage.all"),
+                                    };
+                                    menu.item(PopupMenuItem::new(label).on_click(
+                                        move |_, window, cx| {
+                                            this.update(cx, |this, cx| {
+                                                this.confirm_clean(days, window, cx)
+                                            })
+                                        },
+                                    ))
+                                },
+                            )
+                        }),
+                ),
+            )
+            .child(
+                line(tr!("storage.limit")).child(
+                    Button::new("storage-limit")
+                        .outline()
+                        .small()
+                        .label(limit.to_string())
+                        .dropdown_caret(true)
+                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                            HISTORY_LIMITS.into_iter().fold(menu, |menu, choice| {
+                                let this = limits.clone();
+                                menu.item(
+                                    PopupMenuItem::new(choice.to_string())
+                                        .checked(choice == limit)
+                                        .on_click(move |_, _, cx| {
+                                            this.update(cx, |this, cx| {
+                                                this.library.update(cx, |library, cx| {
+                                                    library.set_setting(HISTORY_LIMIT_KEY, choice);
+                                                    cx.notify();
+                                                });
+                                                cx.notify();
+                                            })
+                                        }),
+                                )
+                            })
+                        }),
+                ),
+            )
+            .when(!usage.copies.is_empty(), |el| {
+                el.child(
+                    line(tr!(
+                        "storage.copies",
+                        count = usage.copies.len(),
+                        size = size_text(usage.copies_size)
+                    ))
+                    .child(
+                        Button::new("storage-copies-delete")
+                            .outline()
+                            .small()
+                            .label(tr!("storage.copies_delete"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.confirm_remove_copies(window, cx)
+                            })),
+                    ),
+                )
+            })
     }
 
     fn set_font(&mut self, key: &str, name: Option<SharedString>, cx: &mut Context<Self>) {
@@ -361,6 +570,7 @@ impl Render for SettingsView {
                 ),
             )
             .child(row(tr!("backup.label")).child(self.render_backup()))
+            .child(self.render_storage(cx))
             .child(
                 v_flex()
                     .gap_2()

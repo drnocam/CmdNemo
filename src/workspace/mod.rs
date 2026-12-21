@@ -30,6 +30,7 @@ use gpui_kit::{
 
 use crate::{
     about,
+    ai_panel::{AiEvent, AiPanel, Around},
     db::{SessionRow, TerminalRow},
     i18n::tr,
     layout::Layout,
@@ -42,6 +43,8 @@ use crate::{
     spec_editor, template,
     terminal::{SearchOutput, TerminalEvent, TerminalView},
     theme, update,
+    vault::Vault,
+    vault_view::SecretsEvent,
 };
 use model::{Live, Session, TabKey, Terminal};
 
@@ -129,12 +132,14 @@ enum RightTab {
     #[default]
     Commands,
     Notes,
+    Ai,
 }
 
 pub struct Workspace {
     library: Entity<Library>,
     panel: Entity<CommandPanel>,
     notes: Entity<NotesPanel>,
+    ai: Entity<AiPanel>,
     right_tab: RightTab,
     /// Gece yarısını anlamak için son görülen gün.
     today: jiff::civil::Date,
@@ -157,7 +162,7 @@ pub struct Workspace {
     /// Açılıştaki genişlikler; sonrasını yeniden boyutlandırma bileşeni tutar.
     widths: (f32, f32),
     focus: FocusHandle,
-    _panel: Subscription,
+    _panels: [Subscription; 3],
     _update: Subscription,
     _library: Subscription,
     _idle: Task<()>,
@@ -167,19 +172,35 @@ pub struct Workspace {
 impl Workspace {
     pub fn new(
         library: Entity<Library>,
+        vault: Entity<Vault>,
         integration: Option<Integration>,
         stored: (Vec<SessionRow>, Vec<TerminalRow>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let panel = cx.new(|cx| CommandPanel::new(library.clone(), window, cx));
+        let panel = cx.new(|cx| CommandPanel::new(library.clone(), vault.clone(), window, cx));
         let notes = cx.new(|cx| NotesPanel::new(library.clone(), window, cx));
+        let this = cx.weak_entity();
+        let around = move |cx: &App| {
+            this.upgrade()
+                .map(|this| this.read(cx).around(cx))
+                .unwrap_or_default()
+        };
+        let ai = cx.new(|cx| AiPanel::new(library.clone(), vault, around, window, cx));
         let library_watch = cx.observe(&library, |_, _, cx| cx.notify());
-        let subscription =
+        let secrets = panel.read(cx).secrets().clone();
+        let subscriptions = [
             cx.subscribe_in(&panel, window, |this, _, event, window, cx| match event {
                 PanelEvent::Send { command, run } => this.send(command, *run, window, cx),
                 PanelEvent::FocusTerminal => this.focus_active(window, cx),
-            });
+            }),
+            cx.subscribe_in(&secrets, window, |this, _, event, window, cx| match event {
+                SecretsEvent::Paste(text) => this.paste_secret(text, window, cx),
+            }),
+            cx.subscribe_in(&ai, window, |this, _, event, window, cx| match event {
+                AiEvent::Send { command, run } => this.send(command, *run, window, cx),
+            }),
+        ];
         let idle = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(IDLE_CHECK).await;
@@ -209,6 +230,7 @@ impl Workspace {
             library,
             panel,
             notes,
+            ai,
             right_tab: RightTab::Commands,
             today: notes::today(),
             integration,
@@ -221,7 +243,7 @@ impl Workspace {
             revealed_tab: None,
             quit_asked: false,
             focus: cx.focus_handle(),
-            _panel: subscription,
+            _panels: subscriptions,
             _update: cx.observe(&update::shared(cx), |_, _, cx| cx.notify()),
             _library: library_watch,
             _idle: idle,
@@ -1071,6 +1093,28 @@ impl Workspace {
         self.focus_active(window, cx);
     }
 
+    /// Yalnız çalışan terminale yapıştırır; şifre, açılacak bir kabuk için bekletilmez.
+    fn paste_secret(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let live = self.active_terminal().and_then(|t| t.live.as_ref());
+        let Some(view) = live.map(|live| live.view.clone()) else {
+            window.push_notification(Notification::warning(tr!("vault.no_terminal")), cx);
+            return;
+        };
+        view.update(cx, |view, cx| view.paste_secret(text, cx));
+        self.focus_active(window, cx);
+    }
+
+    /// Yapay zekâ sorusuna eklenebilecek, etkin terminale ait bilgiler.
+    fn around(&self, cx: &App) -> Around {
+        let terminal = self.active_terminal();
+        Around {
+            folder: terminal.map(|t| t.cwd.clone()),
+            output: terminal
+                .and_then(|t| t.live.as_ref())
+                .map(|live| live.view.read(cx).output()),
+        }
+    }
+
     fn send_to(
         &mut self,
         id: i64,
@@ -1263,12 +1307,13 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Sağ panel: üstte Komutlar ve Notlar sekmeleri, altında seçili içerik.
+    /// Sağ panel: üstte Komutlar, Notlar ve Yapay zekâ sekmeleri, altında seçili içerik.
     fn render_right(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let count = self.library.read(cx).notes().len();
         let selected = match self.right_tab {
             RightTab::Commands => 0,
             RightTab::Notes => 1,
+            RightTab::Ai => 2,
         };
         v_flex()
             .size_full()
@@ -1286,11 +1331,12 @@ impl Workspace {
                             .flex_1()
                             .label(tr!("note.tab_notes", count = count)),
                     )
+                    .child(Tab::new().flex_1().label(tr!("ai.tab")))
                     .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                        this.right_tab = if *ix == 0 {
-                            RightTab::Commands
-                        } else {
-                            RightTab::Notes
+                        this.right_tab = match *ix {
+                            0 => RightTab::Commands,
+                            1 => RightTab::Notes,
+                            _ => RightTab::Ai,
                         };
                         cx.notify();
                     })),
@@ -1298,6 +1344,7 @@ impl Workspace {
             .child(div().flex_1().min_h_0().child(match self.right_tab {
                 RightTab::Commands => self.panel.clone().into_any_element(),
                 RightTab::Notes => self.notes.clone().into_any_element(),
+                RightTab::Ai => self.ai.clone().into_any_element(),
             }))
     }
 

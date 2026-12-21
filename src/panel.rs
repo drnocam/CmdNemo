@@ -33,6 +33,8 @@ use crate::{
     i18n::{Language, tr},
     library::{Library, ago, now},
     shell, template,
+    vault::Vault,
+    vault_view::SecretsPanel,
 };
 
 actions!(panel, [SelectNext, SelectPrevious, Dismiss]);
@@ -64,6 +66,8 @@ pub enum PanelEvent {
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Saved,
+    /// İçeriğini [`SecretsPanel`] çizer; komut listesi boştur.
+    Secrets,
     History,
 }
 
@@ -97,6 +101,7 @@ enum Undo {
 pub struct CommandPanel {
     library: Entity<Library>,
     search: Entity<InputState>,
+    secrets: Entity<SecretsPanel>,
     mode: Mode,
     saved_filter: db::SavedFilter,
     history_filter: HistoryFilter,
@@ -117,14 +122,22 @@ pub struct CommandPanel {
 impl EventEmitter<PanelEvent> for CommandPanel {}
 
 impl CommandPanel {
-    pub fn new(library: Entity<Library>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        library: Entity<Library>,
+        vault: Entity<Vault>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let reach = if library.read(cx).setting(HISTORY_SCOPE_KEY) == Some("session") {
             Reach::Session
         } else {
             Reach::All
         };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("command.search")));
+        let secrets = cx.new(|cx| SecretsPanel::new(vault.clone(), search.clone(), window, cx));
         let subscriptions = vec![
+            // Kasa açılıp kilitlenince üstteki düğmeler değişir.
+            cx.observe(&vault, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &search,
                 window,
@@ -160,6 +173,7 @@ impl CommandPanel {
         let mut this = Self {
             library,
             search,
+            secrets,
             mode: Mode::Saved,
             saved_filter: db::SavedFilter::All,
             history_filter: HistoryFilter::All,
@@ -175,6 +189,10 @@ impl CommandPanel {
         };
         this.refresh(cx);
         this
+    }
+
+    pub fn secrets(&self) -> &Entity<SecretsPanel> {
+        &self.secrets
     }
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
@@ -288,6 +306,7 @@ impl CommandPanel {
     fn result(&self) -> Option<&SearchResult> {
         match self.mode {
             Mode::Saved => self.saved.as_ref(),
+            Mode::Secrets => None,
             Mode::History => self.history.as_ref(),
         }
     }
@@ -302,7 +321,7 @@ impl CommandPanel {
     fn key_of(&self, hit: &Hit) -> Key {
         match self.mode {
             Mode::Saved => Key::Saved(hit.id.unwrap_or_default()),
-            Mode::History => Key::History(hit.command.clone()),
+            Mode::Secrets | Mode::History => Key::History(hit.command.clone()),
         }
     }
 
@@ -678,7 +697,7 @@ impl CommandPanel {
                     .truncate()
                     .child(marked(&hit.command, 1, true)),
             ),
-            Mode::History => (
+            Mode::Secrets | Mode::History => (
                 h_flex().text_sm().font_family(mono).child(
                     div()
                         .min_w_0()
@@ -850,6 +869,7 @@ impl CommandPanel {
                     })
                     .collect()
             }
+            Mode::Secrets => Vec::new(),
             Mode::History => [
                 (tr!("command.all"), HistoryFilter::All),
                 (tr!("command.today"), HistoryFilter::Today),
@@ -932,9 +952,7 @@ impl CommandPanel {
             match (self.mode, self.session_id()) {
                 (Mode::Saved, _) => tr!("command.none_saved"),
                 (Mode::History, Some(_)) => tr!("command.none_in_session"),
-                (Mode::History, None) => {
-                    tr!("command.history_empty")
-                }
+                _ => tr!("command.history_empty"),
             }
         } else {
             tr!("command.no_match")
@@ -1106,6 +1124,8 @@ impl Render for CommandPanel {
             tr!("command.clear_all")
         };
         let status = self.status_text(searching);
+        let secrets = self.mode == Mode::Secrets;
+        let vault_open = self.secrets.read(cx).is_open(cx);
 
         v_flex()
             .key_context(CONTEXT)
@@ -1125,13 +1145,27 @@ impl Render for CommandPanel {
                         h_flex().justify_end().child(
                             Button::new("add-title")
                                 .icon(IconName::Plus)
-                                .label(tr!("command.add"))
                                 .outline()
                                 .small()
-                                .tooltip(tr!("command.add_hint"))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.add(String::new(), window, cx)
-                                })),
+                                .map(|button| {
+                                    if secrets {
+                                        button
+                                            .label(tr!("vault.add"))
+                                            .disabled(!vault_open)
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.secrets.update(cx, |secrets, cx| {
+                                                    secrets.add(window, cx)
+                                                })
+                                            }))
+                                    } else {
+                                        button
+                                            .label(tr!("command.add"))
+                                            .tooltip(tr!("command.add_hint"))
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.add(String::new(), window, cx)
+                                            }))
+                                    }
+                                }),
                         ),
                     )
                     .child(
@@ -1145,37 +1179,46 @@ impl Render for CommandPanel {
                                         .prefix(Icon::new(IconName::Search).small()),
                                 ),
                             )
-                            .child(
-                                Button::new("more")
-                                    .icon(IconName::EllipsisVertical)
-                                    .ghost()
-                                    .small()
-                                    .dropdown_menu_with_anchor(
-                                        Anchor::TopRight,
-                                        move |menu, _, _| {
-                                            let (import, clear) = (this.clone(), this.clone());
-                                            menu.item(
-                                                PopupMenuItem::new(tr!("command.import"))
-                                                    .icon(Lucide::Import)
-                                                    .on_click(move |_, window, cx| {
-                                                        let _ = import.update(cx, |this, cx| {
-                                                            this.set_mode(Mode::History, cx);
-                                                            this.import_history(window, cx);
-                                                        });
-                                                    }),
-                                            )
-                                            .item(
-                                                PopupMenuItem::new(clear_label.clone())
-                                                    .icon(Lucide::Trash)
-                                                    .on_click(move |_, window, cx| {
-                                                        let _ = clear.update(cx, |this, cx| {
-                                                            this.confirm_clear(window, cx)
-                                                        });
-                                                    }),
-                                            )
-                                        },
-                                    ),
-                            ),
+                            .when(secrets && vault_open, |el| {
+                                el.child(self.secrets.read(cx).menu())
+                            })
+                            .when(!secrets, |el| {
+                                el.child(
+                                    Button::new("more")
+                                        .icon(IconName::EllipsisVertical)
+                                        .ghost()
+                                        .small()
+                                        .dropdown_menu_with_anchor(
+                                            Anchor::TopRight,
+                                            move |menu, _, _| {
+                                                let (import, clear) = (this.clone(), this.clone());
+                                                menu.item(
+                                                    PopupMenuItem::new(tr!("command.import"))
+                                                        .icon(Lucide::Import)
+                                                        .on_click(move |_, window, cx| {
+                                                            let _ =
+                                                                import.update(cx, |this, cx| {
+                                                                    this.set_mode(
+                                                                        Mode::History,
+                                                                        cx,
+                                                                    );
+                                                                    this.import_history(window, cx);
+                                                                });
+                                                        }),
+                                                )
+                                                .item(
+                                                    PopupMenuItem::new(clear_label.clone())
+                                                        .icon(Lucide::Trash)
+                                                        .on_click(move |_, window, cx| {
+                                                            let _ = clear.update(cx, |this, cx| {
+                                                                this.confirm_clear(window, cx)
+                                                            });
+                                                        }),
+                                                )
+                                            },
+                                        ),
+                                )
+                            }),
                     )
                     .child(
                         TabBar::new("modes")
@@ -1188,52 +1231,62 @@ impl Render for CommandPanel {
                                     .flex_1()
                                     .label(label(tr!("command.saved"), saved_count)),
                             )
+                            .child(Tab::new().flex_1().label(tr!("vault.tab")))
                             .child(
                                 Tab::new()
                                     .flex_1()
                                     .label(label(tr!("command.history"), history_count)),
                             )
                             .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                                let mode = if *ix == 0 { Mode::Saved } else { Mode::History };
+                                let mode = match *ix {
+                                    0 => Mode::Saved,
+                                    1 => Mode::Secrets,
+                                    _ => Mode::History,
+                                };
                                 this.set_mode(mode, cx);
                             })),
                     )
                     .when(self.mode == Mode::History, |el| {
                         el.child(self.render_scope(cx))
                     })
-                    .child(self.render_filters(cx)),
+                    .when(!secrets, |el| el.child(self.render_filters(cx))),
             )
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(
-                        canvas(move |bounds, _, _| list_bounds.set(bounds), |_, _, _, _| {})
-                            .absolute()
-                            .size_full(),
-                    )
-                    .map(|el| match self.result() {
-                        // İlk yanıt gelmeden boş durum gösterilmez.
-                        None => el,
-                        Some(result) if count == 0 => el.child(self.render_empty(result, cx)),
-                        Some(_) => el
-                            .child(
-                                uniform_list(
-                                    "commands",
-                                    count,
-                                    cx.processor(|this, range: Range<usize>, _, cx| {
-                                        range
-                                            .filter_map(|ix| this.render_row(ix, cx))
-                                            .collect::<Vec<_>>()
-                                    }),
-                                )
-                                .track_scroll(&self.scroll)
+            .when(secrets, |el| {
+                el.child(div().flex_1().min_h_0().child(self.secrets.clone()))
+            })
+            .when(!secrets, |el| {
+                el.child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .child(
+                            canvas(move |bounds, _, _| list_bounds.set(bounds), |_, _, _, _| {})
+                                .absolute()
                                 .size_full(),
-                            )
-                            .vertical_scrollbar(&self.scroll),
-                    }),
-            )
+                        )
+                        .map(|el| match self.result() {
+                            // İlk yanıt gelmeden boş durum gösterilmez.
+                            None => el,
+                            Some(result) if count == 0 => el.child(self.render_empty(result, cx)),
+                            Some(_) => el
+                                .child(
+                                    uniform_list(
+                                        "commands",
+                                        count,
+                                        cx.processor(|this, range: Range<usize>, _, cx| {
+                                            range
+                                                .filter_map(|ix| this.render_row(ix, cx))
+                                                .collect::<Vec<_>>()
+                                        }),
+                                    )
+                                    .track_scroll(&self.scroll)
+                                    .size_full(),
+                                )
+                                .vertical_scrollbar(&self.scroll),
+                        }),
+                )
+            })
             .children(status.map(|text| {
                 div()
                     .flex_none()
