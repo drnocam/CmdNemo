@@ -19,6 +19,8 @@ pub struct Live {
 
 pub struct Terminal {
     pub id: i64,
+    /// Oturum içindeki sıra numarası; aralıklı olabilir.
+    pub position: i64,
     /// Kullanıcının verdiği ad; boşsa terminalin durumu gösterilir.
     pub name: String,
     pub cwd: PathBuf,
@@ -36,6 +38,7 @@ impl Terminal {
     pub fn new(id: i64, cwd: PathBuf) -> Self {
         Self {
             id,
+            position: id,
             name: String::new(),
             cwd,
             last_command: String::new(),
@@ -86,6 +89,14 @@ pub struct Session {
     pub dividers: Dividers,
 }
 
+/// Sekme çubuğundaki bir sekme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabKey {
+    /// Bölünmüş terminallerin ortak sekmesi.
+    Split,
+    Terminal(i64),
+}
+
 /// Izgara ayırıcılarının yerleri: önce satırlar, sonra her satırın sütunları.
 /// Araya bir sekme girip ızgara çizilmese de korunur.
 #[derive(Default)]
@@ -107,19 +118,94 @@ impl Session {
         }
     }
 
-    /// Ekrandaki sıra: önce bölünmüş terminaller, sonra sekmeler.
-    pub fn shown_order(&self) -> Vec<i64> {
+    /// Sekme çubuğundaki sıra. Bölünmüş sekme, ilk dolu gözündeki terminalin
+    /// yerinde durur; ızgaradaki öteki terminallerin ayrı sekmesi olmaz.
+    pub fn tabs(&self) -> Vec<TabKey> {
         if !self.layout.is_split() {
-            return self.order();
+            return self.order().into_iter().map(TabKey::Terminal).collect();
         }
-        let mut ids: Vec<i64> = self.layout.slots().iter().flatten().copied().collect();
-        ids.extend(
-            self.terminals
-                .iter()
-                .map(|t| t.id)
-                .filter(|id| self.layout.slot_of(*id).is_none()),
-        );
-        ids
+        let first = self.layout.slots().iter().flatten().next().copied();
+        let mut tabs: Vec<TabKey> = self
+            .order()
+            .into_iter()
+            .filter_map(|id| {
+                if Some(id) == first {
+                    Some(TabKey::Split)
+                } else {
+                    self.layout
+                        .slot_of(id)
+                        .is_none()
+                        .then_some(TabKey::Terminal(id))
+                }
+            })
+            .collect();
+        if first.is_none() {
+            tabs.insert(0, TabKey::Split);
+        }
+        tabs
+    }
+
+    /// Sekmenin terminalleri; bölünmüş sekmede göz sırasıyla.
+    pub fn tab_terminals(&self, tab: TabKey) -> Vec<i64> {
+        match tab {
+            TabKey::Split => self.layout.slots().iter().copied().flatten().collect(),
+            TabKey::Terminal(id) => vec![id],
+        }
+    }
+
+    /// Ekrandaki sıra: bölünmüş terminaller kendi sekmelerinin yerinde.
+    pub fn shown_order(&self) -> Vec<i64> {
+        self.tabs()
+            .into_iter()
+            .flat_map(|tab| self.tab_terminals(tab))
+            .collect()
+    }
+
+    /// Sekmenin `terminals` içindeki yeri; sürüklemenin yönü buna göre bulunur.
+    pub fn tab_rank(&self, tab: TabKey) -> usize {
+        self.tab_terminals(tab)
+            .first()
+            .and_then(|id| self.terminals.iter().position(|t| t.id == *id))
+            .unwrap_or(0)
+    }
+
+    /// Sürüklenen sekmeyi `to` sekmesinin yerine koyar: sağa gidiyorsa ardına,
+    /// sola gidiyorsa önüne. Gözden sürüklenen terminal önce sekmelere döner.
+    /// Sıra değiştiyse `true` döner.
+    pub fn move_tab(&mut self, from: TabKey, to: TabKey) -> bool {
+        let moving = self.tab_terminals(from);
+        let target = self.tab_terminals(to).first().copied();
+        if moving.is_empty()
+            || moving.iter().any(|id| self.terminal(*id).is_none())
+            || self.tab_terminals(to).iter().any(|id| moving.contains(id))
+        {
+            return false;
+        }
+        let forward = self.tab_rank(from) < self.tab_rank(to);
+        if let TabKey::Terminal(id) = from {
+            self.layout.detach(id);
+        }
+
+        let mut positions: Vec<i64> = self.terminals.iter().map(|t| t.position).collect();
+        positions.sort_unstable();
+        let (mut block, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.terminals)
+            .into_iter()
+            .partition(|t| moving.contains(&t.id));
+        block.sort_by_key(|t| moving.iter().position(|id| *id == t.id));
+        let at = rest
+            .iter()
+            .position(|t| Some(t.id) == target)
+            .map_or(0, |ix| ix + usize::from(forward));
+        rest.splice(at..at, block);
+        self.terminals = rest;
+
+        // Aynı sıra numaraları yeniden dağıtılır; eşit kalanlar ayrıştırılır.
+        let mut previous = i64::MIN;
+        for (terminal, position) in self.terminals.iter_mut().zip(positions) {
+            terminal.position = position.max(previous.saturating_add(1));
+            previous = terminal.position;
+        }
+        true
     }
 
     pub fn order(&self) -> Vec<i64> {
@@ -153,6 +239,7 @@ pub fn load(sessions: Vec<SessionRow>, terminals: Vec<TerminalRow>) -> Vec<Sessi
     for row in terminals {
         if let Some(session) = out.iter_mut().find(|s| s.id == row.session_id) {
             session.terminals.push(Terminal {
+                position: row.position,
                 name: row.name,
                 last_command: row.last_command,
                 ..Terminal::new(row.id, row.cwd.into())
@@ -186,7 +273,75 @@ pub fn short_path(path: &std::path::Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Layout, SessionRow, TerminalRow, load};
+    use super::{
+        Layout, Session, SessionRow,
+        TabKey::{Split, Terminal as One},
+        TerminalRow, load,
+    };
+
+    fn session(layout: &str, ids: &[i64]) -> Session {
+        let row = SessionRow {
+            id: 1,
+            name: String::new(),
+            position: 1,
+            layout: layout.into(),
+        };
+        let terminals = ids.iter().map(|id| TerminalRow {
+            id: *id,
+            session_id: 1,
+            position: *id,
+            ..Default::default()
+        });
+        load(vec![row], terminals.collect()).remove(0)
+    }
+
+    #[test]
+    fn splitting_a_tab_keeps_the_tab_order() {
+        let mut s = session("1x1:0:3", &[1, 2, 3, 4]);
+        s.layout.set_grid(1, 2);
+        assert_eq!(s.layout.slots(), [Some(3), None]);
+        assert_eq!(s.tabs(), [One(1), One(2), Split, One(4)]);
+        assert_eq!(s.shown_order(), [1, 2, 3, 4]);
+
+        s.layout.place(1, 1);
+        assert_eq!(s.tabs(), [One(2), Split, One(4)]);
+        assert_eq!(s.shown_order(), [2, 3, 1, 4]);
+        s.layout.set_grid(1, 1);
+        assert_eq!(s.tabs(), [One(1), One(2), One(3), One(4)]);
+    }
+
+    #[test]
+    fn move_tab_takes_the_place_of_the_target() {
+        let mut s = session("1x1:0:1", &[1, 2, 5]);
+        assert!(s.move_tab(One(1), One(5)));
+        assert_eq!(s.order(), [2, 5, 1]);
+        assert!(s.move_tab(One(1), One(5)));
+        assert_eq!(s.order(), [2, 1, 5]);
+        assert!(!s.move_tab(One(2), One(2)));
+        assert!(!s.move_tab(One(9), One(2)));
+        // Saklanan numaralar bellekteki sırayı verir.
+        let positions: Vec<_> = s.terminals.iter().map(|t| t.position).collect();
+        assert_eq!(positions, [1, 2, 5]);
+        assert_eq!(s.layout.focused(), Some(1));
+    }
+
+    #[test]
+    fn move_tab_with_a_split() {
+        let mut s = session("1x2:0:3,1", &[1, 2, 3, 4]);
+        assert_eq!(s.tabs(), [One(2), Split, One(4)]);
+        assert!(s.move_tab(Split, One(4)));
+        assert_eq!(s.tabs(), [One(2), One(4), Split]);
+        assert_eq!(s.order(), [2, 4, 3, 1]);
+        assert!(s.move_tab(One(2), Split));
+        assert_eq!(s.tabs(), [One(4), Split, One(2)]);
+
+        // Izgaradaki terminal kendi sekmesine bırakılamaz; başka sekmeye
+        // bırakılınca ızgaradan çıkar.
+        assert!(!s.move_tab(One(1), Split));
+        assert!(s.move_tab(One(1), One(4)));
+        assert!(!s.layout.is_split());
+        assert_eq!(s.tabs(), [One(1), One(4), One(3), One(2)]);
+    }
 
     #[test]
     fn load_groups_terminals_and_repairs_the_layout() {

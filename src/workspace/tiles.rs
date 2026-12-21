@@ -17,7 +17,7 @@ use gpui_kit::{
 
 use super::{
     NewSession, NewTerminal, Target, Workspace,
-    model::{Session, Terminal, short_path},
+    model::{Session, TabKey, Terminal, short_path},
 };
 use crate::{i18n::tr, layout};
 
@@ -26,21 +26,51 @@ use crate::{i18n::tr, layout};
 pub(super) struct Dragged {
     pub id: i64,
     label: SharedString,
+    /// Sürükleme başlarken sıradaki yeri.
+    rank: usize,
+}
+
+/// Sürüklenen bölünmüş sekme; yalnız sekme çubuğuna bırakılır.
+#[derive(Clone)]
+struct DraggedSplit {
+    label: SharedString,
+    rank: usize,
+}
+
+fn drag_label(label: &SharedString, cx: &App) -> Div {
+    div()
+        .px_2()
+        .py_1()
+        .rounded(cx.theme().radius)
+        .bg(cx.theme().popover)
+        .text_color(cx.theme().popover_foreground)
+        .border_1()
+        .border_color(cx.theme().primary)
+        .text_sm()
+        .child(label.clone())
 }
 
 impl Render for Dragged {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px_2()
-            .py_1()
-            .rounded(cx.theme().radius)
-            .bg(cx.theme().popover)
-            .text_color(cx.theme().popover_foreground)
-            .border_1()
-            .border_color(cx.theme().primary)
-            .text_sm()
-            .child(self.label.clone())
+        drag_label(&self.label, cx)
     }
+}
+
+impl Render for DraggedSplit {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        drag_label(&self.label, cx)
+    }
+}
+
+/// Sekmenin bırakılacağı kenarı çizer. Kalınlık iç boşluktan (`pl_2`, `pr_1`)
+/// düşülür, sekme kıpırdamaz.
+fn drop_edge(style: StyleRefinement, forward: bool, color: Hsla) -> StyleRefinement {
+    if forward {
+        style.border_r_2().pr(px(2.))
+    } else {
+        style.border_l_2().pl(px(6.))
+    }
+    .border_color(color)
 }
 
 /// Klasör ve son komut.
@@ -143,6 +173,37 @@ impl Workspace {
             .child(ix.map_or(0, |ix| ix + 1).to_string())
     }
 
+    /// Sekmeyi, sırası değiştirilen başka sekmelerin bırakılabileceği yer yapar.
+    fn tab_drop(
+        tab: Stateful<Div>,
+        key: TabKey,
+        session: &Session,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let rank = session.tab_rank(key);
+        let own = session.tab_terminals(key);
+        let color = cx.theme().primary;
+        tab.can_drop(move |value, _, _| {
+            if let Some(dragged) = value.downcast_ref::<Dragged>() {
+                !own.contains(&dragged.id)
+            } else {
+                key != TabKey::Split
+            }
+        })
+        .drag_over::<Dragged>(move |style, dragged, _, _| {
+            drop_edge(style, dragged.rank < rank, color)
+        })
+        .drag_over::<DraggedSplit>(move |style, dragged, _, _| {
+            drop_edge(style, dragged.rank < rank, color)
+        })
+        .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| {
+            this.move_tab(TabKey::Terminal(dragged.id), key, window, cx)
+        }))
+        .on_drop(cx.listener(move |this, _: &DraggedSplit, window, cx| {
+            this.move_tab(TabKey::Split, key, window, cx)
+        }))
+    }
+
     fn render_tab(
         &self,
         session: &Session,
@@ -158,11 +219,12 @@ impl Workspace {
         let dragged = Dragged {
             id,
             label: label.clone(),
+            rank: session.tab_rank(TabKey::Terminal(id)),
         };
         let hint = terminal_hint(terminal);
         let this = cx.entity();
 
-        h_flex()
+        let tab = h_flex()
             .id(group.clone())
             .test_support()
             .group(group.clone())
@@ -201,7 +263,8 @@ impl Workspace {
                 } else {
                     this.show_terminal(id, window, cx);
                 }
-            }))
+            }));
+        Self::tab_drop(tab, TabKey::Terminal(id), session, cx)
             .context_menu(move |menu, _, _| terminal_menu(menu, &this, id, false))
             .into_any_element()
     }
@@ -223,6 +286,10 @@ impl Workspace {
             names.join(" | ")
         };
         let hint = tr!("terminal.split_hint", names = label);
+        let dragged = DraggedSplit {
+            label: label.clone().into(),
+            rank: session.tab_rank(TabKey::Split),
+        };
         let theme = cx.theme();
         let color = if tiles.iter().any(|t| t.running(cx).is_some()) {
             theme.success
@@ -233,7 +300,7 @@ impl Workspace {
         } else {
             theme.muted_foreground
         };
-        h_flex()
+        let tab = h_flex()
             .id("split-tab")
             .test_support()
             .flex_none()
@@ -275,8 +342,9 @@ impl Workspace {
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(hint.clone()).build(window, cx)
             })
-            .on_click(cx.listener(|this, _, window, cx| this.show_split(window, cx)))
-            .into_any_element()
+            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .on_click(cx.listener(|this, _, window, cx| this.show_split(window, cx)));
+        Self::tab_drop(tab, TabKey::Split, session, cx).into_any_element()
     }
 
     /// Satır × sütun seçimi: fareyle üzerinden geçilen kareler seçilir.
@@ -350,14 +418,13 @@ impl Workspace {
     }
 
     fn render_tabs(&self, session: &Session, cx: &mut Context<Self>) -> impl IntoElement {
-        // Bölünmüş terminaller ayrı ayrı değil, tek bir sekmede durur.
-        let split = session.layout.is_split();
-        let split_tab = split.then(|| self.render_split_tab(session, cx));
         let tabs: Vec<_> = session
-            .terminals
-            .iter()
-            .filter(|t| !split || session.layout.slot_of(t.id).is_none())
-            .map(|terminal| self.render_tab(session, terminal, cx))
+            .tabs()
+            .into_iter()
+            .filter_map(|tab| match tab {
+                TabKey::Split => Some(self.render_split_tab(session, cx)),
+                TabKey::Terminal(id) => Some(self.render_tab(session, session.terminal(id)?, cx)),
+            })
             .collect();
         h_flex()
             .flex_none()
@@ -373,7 +440,6 @@ impl Workspace {
                     .min_w_0()
                     .gap_1()
                     .overflow_x_scroll()
-                    .children(split_tab)
                     .children(tabs)
                     .child(
                         Button::new("new-terminal")
@@ -493,6 +559,7 @@ impl Workspace {
             let dragged = Dragged {
                 id: terminal.id,
                 label: label.clone(),
+                rank: session.tab_rank(TabKey::Terminal(terminal.id)),
             };
             let id = terminal.id;
             let hint = terminal_hint(terminal);

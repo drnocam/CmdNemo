@@ -86,48 +86,25 @@ impl Layout {
         }
     }
 
-    /// Izgarayı yeniden boyutlandırır. Gözlerdeki terminaller satır sırasıyla
-    /// yeni gözlere geçer, öndeki sekme de onlara katılır; sığmazsa etkin
-    /// terminal son gözde kalır. Boş gözler `order` içindeki yerleşmemiş
-    /// terminallerle dolar.
-    pub fn set_grid(&mut self, rows: usize, cols: usize, order: &[i64]) {
+    /// Izgarayı yeniden boyutlandırır. Görünen terminaller satır sırasıyla yeni
+    /// gözlere geçer; sığmazsa etkin terminal son gözde kalır. Öndeki sekme
+    /// bölünüyorsa yalnız o yerleşir, eski ızgaradakiler sekmelere döner.
+    /// Artan gözler boş kalır; sekmeler kendiliğinden ızgaraya girmez.
+    pub fn set_grid(&mut self, rows: usize, cols: usize) {
         let rows = rows.clamp(1, MAX);
         let cols = cols.clamp(1, MAX);
         let cap = rows * cols;
 
-        let visible: Vec<i64> = self
-            .slots
-            .iter()
-            .copied()
-            .chain([self.solo])
-            .flatten()
-            .collect();
         let focused = self.focused();
-        let mut keep: Vec<i64> = visible.iter().take(cap).copied().collect();
-        if let Some(f) = focused {
-            // Etkin terminal sığmadıysa son gözün yerine geçer.
-            if visible.contains(&f) && !keep.contains(&f) {
-                keep[cap - 1] = f;
-            }
-        }
-
-        let mut unplaced: Vec<i64> = Vec::new();
-        for &id in order {
-            if !keep.contains(&id) && !unplaced.contains(&id) {
-                unplaced.push(id);
-            }
-        }
-
-        let mut slots: Vec<Option<i64>> = vec![None; cap];
-        for (dst, id) in slots.iter_mut().zip(&keep) {
-            *dst = Some(*id);
-        }
-        let mut rest = unplaced.into_iter();
-        for dst in slots.iter_mut().filter(|s| s.is_none()) {
-            match rest.next() {
-                Some(id) => *dst = Some(id),
-                None => break,
-            }
+        let visible: Vec<i64> = match self.solo {
+            Some(solo) => vec![solo],
+            None => self.slots.iter().copied().flatten().collect(),
+        };
+        let mut slots: Vec<Option<i64>> = visible.into_iter().map(Some).collect();
+        slots.resize(cap.max(slots.len()), None);
+        let overflow = slots.split_off(cap);
+        if focused.is_some() && overflow.contains(&focused) {
+            slots[cap - 1] = focused;
         }
 
         self.active = focused
@@ -225,8 +202,9 @@ impl Layout {
         }
     }
 
-    /// Terminali düzenden çıkarır. 1x1 ise `order` içindeki komşusu
-    /// (sonrakini, yoksa öncekini) gözü doldurmak için konur.
+    /// Terminali düzenden çıkarır. Izgarada başka terminal kalmadıysa bölünme
+    /// biter; gözü öndeki sekme, yoksa `order` içindeki komşusu (sonraki,
+    /// o da yoksa önceki) doldurur.
     pub fn remove(&mut self, id: i64, order: &[i64]) {
         if self.solo == Some(id) {
             self.solo = None;
@@ -235,7 +213,7 @@ impl Layout {
         let Some(s) = self.slot_of(id) else {
             return;
         };
-        if self.slots.len() == 1 {
+        if self.slots.iter().flatten().count() == 1 {
             let neighbor = order
                 .iter()
                 .position(|&x| x == id)
@@ -245,7 +223,10 @@ impl Layout {
                         .or_else(|| p.checked_sub(1).and_then(|q| order.get(q)))
                 })
                 .copied();
-            self.slots[0] = neighbor;
+            *self = Self {
+                slots: vec![self.solo.or(neighbor)],
+                ..Self::default()
+            };
             return;
         }
         self.slots[s] = None;
@@ -396,8 +377,8 @@ mod tests {
     #[test]
     fn set_grid_moves_visible_in_row_order() {
         let mut l = grid(1, 2, &[Some(1), Some(2)], 0);
-        l.set_grid(2, 2, &[1, 2, 3]);
-        assert_eq!(l.slots(), &[Some(1), Some(2), Some(3), None]);
+        l.set_grid(2, 2);
+        assert_eq!(l.slots(), &[Some(1), Some(2), None, None]);
         assert_eq!(l.active(), 0);
     }
 
@@ -405,27 +386,27 @@ mod tests {
     fn set_grid_keeps_active_when_overflowing() {
         // 3 görünen, 1x2'ye sığmıyor; etkin (3) son gözün yerine geçer.
         let mut l = grid(1, 3, &[Some(1), Some(2), Some(3)], 2);
-        l.set_grid(1, 2, &[1, 2, 3]);
+        l.set_grid(1, 2);
         assert_eq!(l.slots(), &[Some(1), Some(3)]);
         assert_eq!(l.active(), 1);
     }
 
     #[test]
-    fn set_grid_fills_empty_from_order_and_clamps() {
-        let mut l = Layout::default();
-        l.set_grid(9, 0, &[4, 5]);
+    fn set_grid_takes_only_the_shown_terminal_and_clamps() {
+        let mut l = grid(1, 1, &[Some(4)], 0);
+        l.set_grid(9, 0);
         assert_eq!((l.rows(), l.cols()), (MAX, 1));
-        assert_eq!(l.slots(), &[Some(4), Some(5), None]);
+        assert_eq!(l.slots(), &[Some(4), None, None]);
         assert_eq!(l.active(), 0);
     }
 
     #[test]
     fn set_grid_active_follows_or_resets() {
         let mut l = grid(1, 2, &[Some(1), Some(2)], 1);
-        l.set_grid(2, 1, &[1, 2]);
+        l.set_grid(2, 1);
         assert_eq!(l.focused(), Some(2));
         let mut l = grid(1, 1, &[Some(9)], 0);
-        l.set_grid(1, 2, &[9]);
+        l.set_grid(1, 2);
         assert_eq!(l.active(), 0);
     }
 
@@ -490,10 +471,10 @@ mod tests {
         l.remove(3, &[1, 2, 3]);
         assert_eq!(l, grid(1, 2, &[Some(1), Some(2)], 0));
 
-        // Bakılan sekme, yeni seçilen düzende yer alır.
+        // Bakılan sekme bölününce ilk göze tek başına geçer.
         l.show(3);
-        l.set_grid(1, 2, &[1, 2, 3]);
-        assert_eq!(l, grid(1, 2, &[Some(1), Some(3)], 1));
+        l.set_grid(1, 2);
+        assert_eq!(l, grid(1, 2, &[Some(3), None], 0));
     }
 
     #[test]
@@ -562,6 +543,18 @@ mod tests {
         l.remove(7, &[7]);
         assert_eq!(l.slots(), &[None]);
         assert_eq!(l.active(), 0);
+    }
+
+    #[test]
+    fn remove_last_in_grid_ends_the_split() {
+        let mut l = grid(1, 2, &[Some(3), None], 0);
+        l.remove(3, &[1, 2, 3]);
+        assert_eq!(l, grid(1, 1, &[Some(2)], 0));
+
+        let mut l = grid(1, 2, &[Some(3), None], 0);
+        l.show(1);
+        l.remove(3, &[1, 2, 3]);
+        assert_eq!(l, grid(1, 1, &[Some(1)], 0));
     }
 
     #[test]

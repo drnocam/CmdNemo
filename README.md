@@ -111,7 +111,9 @@ There is more:
 ![Choosing the terminal layout by moving over a grid](docs/screenshots/layout-en.png)
 
 - Click the grid button at the top right of the terminals and move over the squares:
-  1×3 side by side, 2×2, up to 3×3.
+  1×3 side by side, 2×2, up to 3×3. The current tab's terminal takes the first tile, the
+  other tiles start empty, and the tabs keep their order.
+- Drag a tab onto another tab to change the tab order.
 - Drag a tab or a tile header to another tile to move it.
 - Split terminals share one tab with a split icon. Another tab shows its terminal on its
   own; go back to the split tab and the layout is as you left it.
@@ -119,8 +121,8 @@ There is more:
   tab returns all of them.
 - Drag a tab or a tile header onto a session on the left to move the terminal there, with
   whatever is running in it.
-- Terminals that don't fit keep running in their tabs. An empty tile offers to open a new
-  terminal or take one of those.
+- An empty tile offers to open a new terminal or take one from the tabs. Terminals that
+  don't fit a smaller layout keep running in their tabs.
 
 ### Folders: pick with the mouse
 

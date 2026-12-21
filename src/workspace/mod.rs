@@ -42,7 +42,7 @@ use crate::{
     terminal::{TerminalEvent, TerminalView},
     theme, update,
 };
-use model::{Live, Session, Terminal};
+use model::{Live, Session, TabKey, Terminal};
 
 actions!(
     workspace,
@@ -281,7 +281,7 @@ impl Workspace {
                 name: terminal.name.clone(),
                 cwd: terminal.cwd.to_string_lossy().into_owned(),
                 last_command: terminal.last_command.clone(),
-                position: id,
+                position: terminal.position,
             });
         }
     }
@@ -483,7 +483,11 @@ impl Workspace {
             .max()
             .unwrap_or(0);
         if let Some(session) = self.session_mut(session) {
-            session.terminals.push(Terminal::new(id, cwd));
+            let mut terminal = Terminal::new(id, cwd);
+            if let Some(last) = session.terminals.last() {
+                terminal.position = id.max(last.position + 1);
+            }
+            session.terminals.push(terminal);
             session.layout.add(id);
         }
         self.store_terminal(id, cx);
@@ -674,8 +678,11 @@ impl Workspace {
         let terminal = owner.terminals.remove(ix);
         let emptied = owner.terminals.is_empty();
         if let Some(session) = self.session_mut(target) {
-            // Kayıtlar kimlik sırasıyla yüklenir; bellekteki sıra da aynı kalsın.
-            let ix = session.terminals.partition_point(|t| t.id < id);
+            // Kayıtlar bu sırayla yüklenir; bellekteki sıra da aynı kalsın.
+            let key = (terminal.position, id);
+            let ix = session
+                .terminals
+                .partition_point(|t| (t.position, t.id) < key);
             session.terminals.insert(ix, terminal);
             session.layout.show(id);
             session.open = true;
@@ -704,10 +711,18 @@ impl Workspace {
     }
 
     fn set_grid(&mut self, rows: usize, cols: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.relayout(window, cx, |session| {
-            let order = session.order();
-            session.layout.set_grid(rows, cols, &order);
-        });
+        self.relayout(window, cx, |session| session.layout.set_grid(rows, cols));
+    }
+
+    /// Sürüklenen sekmeyi bırakıldığı sekmenin yerine taşır.
+    fn move_tab(&mut self, from: TabKey, to: TabKey, window: &mut Window, cx: &mut Context<Self>) {
+        let mut moved = false;
+        self.relayout(window, cx, |session| moved = session.move_tab(from, to));
+        if let Some(session) = self.selected_session().filter(|_| moved) {
+            for id in session.order() {
+                self.store_terminal(id, cx);
+            }
+        }
     }
 
     fn retry(&mut self, id: i64, cx: &mut Context<Self>) {

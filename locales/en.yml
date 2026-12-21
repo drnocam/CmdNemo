@@ -147,7 +147,7 @@ terminal:
   unsplit: "End the split and return all to tabs"
   split_hint: "Split: %{names}"
   grid_hint: "Terminal layout (rows × columns)"
-  grid_help: "Open terminals fill the tiles in order. Drag a tab or a tile header to another tile to move it."
+  grid_help: "The current terminal takes the first tile; the others stay empty. Drag a tab or a tile header to another tile to move it."
   new_hint: "New terminal (Ctrl+Shift+T)"
   new: "New terminal"
   move_here: "or move here:"

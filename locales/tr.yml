@@ -147,7 +147,7 @@ terminal:
   unsplit: "Bölmeyi kaldır, hepsini sekmelere döndür"
   split_hint: "Bölünmüş: %{names}"
   grid_hint: "Terminal düzeni (satır × sütun)"
-  grid_help: "Açık terminaller gözlere sırayla yerleşir. Yerini değiştirmek için sekmeyi ya da başlığı başka göze sürükle."
+  grid_help: "Bulunduğun terminal ilk göze geçer, öteki gözler boş kalır. Yerini değiştirmek için sekmeyi ya da başlığı başka göze sürükle."
   new_hint: "Yeni terminal (Ctrl+Shift+T)"
   new: "Yeni terminal"
   move_here: "ya da buraya al:"
