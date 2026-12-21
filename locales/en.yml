@@ -57,6 +57,7 @@ settings:
   language: "Language"
   hint: "Settings (Ctrl+,)"
   update_check: "Check for updates daily"
+  notify_done: "Desktop notification when a long command finishes"
 
 backup:
   label: "Commands and data"
@@ -141,7 +142,28 @@ session:
   name: "Session name"
   panel_hint: "Sessions (Ctrl+Shift+B)"
 
+find:
+  title: "Search open sessions"
+  hint: "Search open sessions (Ctrl+Shift+H)"
+  help: "Searches the output of every terminal in the open sessions."
+  matches: "Matches: %{count}"
+
 terminal:
+  search_hint: "Search this terminal (Ctrl+Shift+G)"
+  search_tile_hint: "Search this terminal"
+  search: "Search the output…"
+  search_menu: "Search the output…"
+  search_none: "No results"
+  search_older: "Match above (Enter)"
+  search_newer: "Match below (Shift+Enter)"
+  search_close: "Close search (Esc)"
+  finished: "Command finished"
+  failed: "Command failed"
+  finished_command: "Finished: %{command}"
+  failed_command: "Failed: %{command}"
+  hours: "%{hours} h %{minutes} min"
+  minutes: "%{minutes} min %{seconds} s"
+  seconds: "%{seconds} s"
   last_command: "Last command: %{line}"
   folder_hint: "Choose a folder and take the terminal there"
   close_hint: "Close terminal (Ctrl+Shift+W)"

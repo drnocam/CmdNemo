@@ -32,6 +32,8 @@ pub struct Terminal {
     pub queued: Option<(String, bool)>,
     /// Boşta ve görünmez olduğu ilk an.
     pub idle_since: Option<Instant>,
+    /// Görünmezken bir komutu bitti ve terminale henüz bakılmadı.
+    pub unseen: bool,
 }
 
 impl Terminal {
@@ -46,6 +48,7 @@ impl Terminal {
             error: None,
             queued: None,
             idle_since: None,
+            unseen: false,
         }
     }
 

@@ -52,6 +52,13 @@ pub fn open(library: Entity<Library>, window: &mut Window, cx: &mut App) {
     });
 }
 
+const NOTIFY_DONE: &str = "notify_done";
+
+/// Pencere arkadayken biten uzun komutlar masaüstünde bildirilsin mi?
+pub fn notify_done(library: &Library) -> bool {
+    library.setting(NOTIFY_DONE) != Some("false")
+}
+
 pub fn save_font_size(size: f32, library: &Entity<Library>, cx: &mut App) {
     let size = theme::set_font_size(size, cx);
     library.update(cx, |library, _| library.set_setting("font_size", size));
@@ -337,6 +344,18 @@ impl Render for SettingsView {
                         .on_click(cx.listener(|this, enabled, _, cx| {
                             this.library
                                 .update(cx, |library, _| update::set_enabled(library, *enabled));
+                            cx.notify();
+                        })),
+                ),
+            )
+            .child(
+                row(tr!("settings.notify_done")).child(
+                    Switch::new("notify-done")
+                        .checked(notify_done(self.library.read(cx)))
+                        .on_click(cx.listener(|this, enabled: &bool, _, cx| {
+                            this.library.update(cx, |library, _| {
+                                library.set_setting(NOTIFY_DONE, *enabled)
+                            });
                             cx.notify();
                         })),
                 ),

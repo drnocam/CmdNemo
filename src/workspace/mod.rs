@@ -1,6 +1,7 @@
 //! Ana pencere: solda oturumlar, ortada seçili oturumun terminalleri, sağda
 //! komutlar. Oturum değişiklikleri anında veritabanına yazılır.
 
+mod find;
 mod model;
 mod sidebar;
 mod tiles;
@@ -39,7 +40,7 @@ use crate::{
     settings,
     shell::Integration,
     spec_editor, template,
-    terminal::{TerminalEvent, TerminalView},
+    terminal::{SearchOutput, TerminalEvent, TerminalView},
     theme, update,
 };
 use model::{Live, Session, TabKey, Terminal};
@@ -57,6 +58,7 @@ actions!(
         ToggleSessions,
         ToggleCommands,
         SearchCommands,
+        SearchSessions,
         NewCommand,
         OpenSettings,
         ZoomIn,
@@ -77,6 +79,8 @@ const RIGHT_WIDTH: f32 = 340.;
 const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
 const IDLE_CHECK: Duration = Duration::from_secs(60);
 /// Kabuk istemi yazdıktan sonra satır düzenleyicisinin hazır olması için.
+/// Bundan uzun süren komut, pencere arkadayken bitince masaüstünde bildirilir.
+const LONG_COMMAND: Duration = Duration::from_secs(10);
 const SHELL_READY: Duration = Duration::from_millis(150);
 
 pub fn init(cx: &mut App) {
@@ -92,6 +96,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-shift-b", ToggleSessions, context),
         KeyBinding::new("ctrl-shift-e", ToggleCommands, context),
         KeyBinding::new("ctrl-shift-f", SearchCommands, context),
+        KeyBinding::new("ctrl-shift-g", SearchOutput, context),
+        KeyBinding::new("ctrl-shift-h", SearchSessions, context),
         KeyBinding::new("ctrl-shift-n", NewCommand, context),
         KeyBinding::new("ctrl-,", OpenSettings, context),
         KeyBinding::new("ctrl-=", ZoomIn, context),
@@ -155,6 +161,7 @@ pub struct Workspace {
     _update: Subscription,
     _library: Subscription,
     _idle: Task<()>,
+    _activation: Subscription,
 }
 
 impl Workspace {
@@ -218,6 +225,8 @@ impl Workspace {
             _update: cx.observe(&update::shared(cx), |_, _, cx| cx.notify()),
             _library: library_watch,
             _idle: idle,
+            // Öne gelince görünen terminallerin "bitti" işareti kalkar.
+            _activation: cx.observe_window_activation(window, |_, _, cx| cx.notify()),
         };
         // Pencere yöneticisinin kapatma isteği; başlık çubuğundaki düğme ayrıdır.
         let workspace = cx.entity().downgrade();
@@ -454,6 +463,7 @@ impl Workspace {
                 terminal.live = None;
                 terminal.queued = None;
                 terminal.idle_since = None;
+                terminal.unseen = false;
             }
         }
         if self.selected == Some(id) {
@@ -632,7 +642,86 @@ impl Workspace {
                 cx.notify();
             }
             TerminalEvent::CommandRun(command) => self.record(id, command, cx),
+            TerminalEvent::CommandFinished { command, took } => {
+                self.on_finished(id, command, *took, window, cx)
+            }
             TerminalEvent::Exited => self.remove_terminal(id, window, cx),
+        }
+    }
+
+    /// Etkin terminalin çıktısında arama kutusunu açar.
+    fn search_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let live = self.active_terminal().and_then(|t| t.live.as_ref());
+        if let Some(view) = live.map(|live| live.view.clone()) {
+            view.update(cx, |view, cx| view.open_search(window, cx));
+        }
+    }
+
+    /// Bakılmayan terminalde biten komutu işaretler; pencere arkadaysa ve komut
+    /// uzun sürdüyse masaüstünde de bildirir.
+    fn on_finished(
+        &mut self,
+        id: i64,
+        command: &str,
+        took: Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(session) = self.session_of(id) else {
+            return;
+        };
+        let active = window.is_window_active();
+        let shown = self.selected == Some(session.id) && session.layout.is_visible(id);
+        if active && shown {
+            return;
+        }
+        let name = session.name.clone();
+        let Some(terminal) = self.terminal_mut(id) else {
+            return;
+        };
+        terminal.unseen = true;
+        let failed = terminal.failed(cx);
+        cx.notify();
+        if active || took < LONG_COMMAND || !settings::notify_done(self.library.read(cx)) {
+            return;
+        }
+        // Boşlukla başlayan komut gizlidir; bildirimde de yazılmaz.
+        let title = match command.lines().next() {
+            Some(line) if !command.starts_with(char::is_whitespace) => {
+                let line: String = line.chars().take(80).collect();
+                if failed {
+                    tr!("terminal.failed_command", command = line)
+                } else {
+                    tr!("terminal.finished_command", command = line)
+                }
+            }
+            _ if failed => tr!("terminal.failed"),
+            _ => tr!("terminal.finished"),
+        };
+        let this = cx.weak_entity();
+        window.push_notification(
+            Notification::info(format!("{name} · {}", duration(took)))
+                .title(title)
+                .id1::<Finished>(id as usize)
+                .system()
+                .on_click(move |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| this.reveal(id, window, cx));
+                }),
+            cx,
+        );
+    }
+
+    /// Ekranda duran terminallerin "bitti" işaretini kaldırır.
+    fn mark_seen(&mut self, window: &Window) {
+        if !window.is_window_active() {
+            return;
+        }
+        if let Some(session) = self.selected.and_then(|id| self.session_mut(id)) {
+            for terminal in &mut session.terminals {
+                if session.layout.is_visible(terminal.id) {
+                    terminal.unseen = false;
+                }
+            }
         }
     }
 
@@ -911,7 +1000,7 @@ impl Workspace {
             || self
                 .terminal(id)
                 .and_then(|t| t.live.as_ref())
-                .is_some_and(|live| live.view.focus_handle(cx).is_focused(window));
+                .is_some_and(|live| live.view.read(cx).has_focus(window, cx));
         let Some(owner) = self.session_mut(session) else {
             return;
         };
@@ -1269,6 +1358,16 @@ impl Workspace {
                         .on_click(|_, window, cx| about::open(window, cx))
                 }))
                 .child(
+                    Button::new("search-sessions")
+                        .icon(Lucide::FolderSearch)
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("find.hint"))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.find_everywhere(window, cx)),
+                        ),
+                )
+                .child(
                     Badge::new().count(overdue).color(cx.theme().danger).child(
                         Button::new("notes-bell")
                             .icon(Lucide::Bell)
@@ -1327,6 +1426,25 @@ impl Workspace {
     }
 }
 
+/// Bitti bildirimlerinin türü; her terminalin yenisi öncekinin yerine geçer.
+struct Finished;
+
+fn duration(took: Duration) -> SharedString {
+    let seconds = took.as_secs_f64().round() as u64;
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    if hours > 0 {
+        tr!("terminal.hours", hours = hours, minutes = minutes)
+    } else if minutes > 0 {
+        tr!(
+            "terminal.minutes",
+            minutes = minutes,
+            seconds = seconds % 60
+        )
+    } else {
+        tr!("terminal.seconds", seconds = seconds)
+    }
+}
+
 fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| "/".into())
 }
@@ -1349,7 +1467,8 @@ impl Focusable for Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.mark_seen(window);
         if let Some(session) = self.selected.and_then(|id| self.session_mut(id)) {
             session.sync_dividers(cx);
         }
@@ -1397,6 +1516,14 @@ impl Render for Workspace {
                 cx.listener(|this, _: &ToggleCommands, window, cx| this.toggle_right(window, cx)),
             )
             .on_action(cx.listener(Self::search))
+            .on_action(
+                cx.listener(|this, _: &SearchOutput, window, cx| this.search_active(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &SearchSessions, window, cx| {
+                    this.find_everywhere(window, cx)
+                }),
+            )
             .on_action(cx.listener(|this, _: &NewCommand, window, cx| {
                 this.panel
                     .update(cx, |panel, cx| panel.add(String::new(), window, cx))

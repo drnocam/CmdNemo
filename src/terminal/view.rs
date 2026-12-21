@@ -11,11 +11,17 @@ use alacritty_terminal::{
     grid::{Dimensions as _, Scroll},
     index::{Column, Direction, Point as GridPoint},
     selection::{Selection, SelectionType},
-    term::{TermMode, point_to_viewport, viewport_to_point},
+    term::{TermMode, point_to_viewport, search::RegexSearch, viewport_to_point},
 };
 use anyhow::Result;
 use gpui_kit::{
-    component::{ActiveTheme as _, Theme, menu::ContextMenuExt as _},
+    component::{
+        ActiveTheme as _, IconName, Sizable as _, Theme,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        input::{Input, InputEvent, InputState},
+        menu::ContextMenuExt as _,
+    },
     prelude::FluentBuilder as _,
     *,
 };
@@ -23,6 +29,7 @@ use gpui_kit::{
 use super::{
     keys::{keystroke_bytes, mouse_report, paste_bytes},
     paint::{self, Frame, Metrics},
+    search::{self, Found, FoundLine, Output, Step},
     session::{GridSize, Session, SessionEvents},
 };
 use crate::{
@@ -42,12 +49,17 @@ actions!(
         SendEnter,
         ScrollPageUp,
         ScrollPageDown,
-        NextField
+        NextField,
+        /// Çıktıda aramayı açar; etkin terminal için `Workspace` karşılar.
+        SearchOutput,
+        CloseSearch
     ]
 );
 
 const CONTEXT: &str = "Terminal";
 const PADDING: Pixels = px(8.);
+/// Arama açıkken yeni çıktı geldiğinde sayının tazelenme aralığı.
+const RECOUNT: Duration = Duration::from_millis(300);
 
 /// Yazı tipi, yazı boyu ve hücre boyu. Açılış ve yerleşim aynı ölçüyü kullanır.
 fn measure(window: &Window, cx: &App) -> (Font, Pixels, Size<Pixels>) {
@@ -93,6 +105,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("shift-pageup", ScrollPageUp, Some(CONTEXT)),
         KeyBinding::new("shift-pagedown", ScrollPageDown, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-space", NextField, Some(CONTEXT)),
+        KeyBinding::new("escape", CloseSearch, Some("TerminalSearch > Input")),
     ]);
 }
 
@@ -101,8 +114,20 @@ pub enum TerminalEvent {
     Changed,
     /// Kullanıcı kabukta bir komut çalıştırdı.
     CommandRun(String),
+    /// Komut bitti, kabuk yeniden bekliyor.
+    CommandFinished { command: String, took: Duration },
     /// Kabuk kapandı.
     Exited,
+}
+
+/// Açık arama kutusu.
+struct Search {
+    input: Entity<InputState>,
+    /// Boş sorguda yok.
+    regex: Option<RegexSearch>,
+    found: Found,
+    recount: Option<Task<()>>,
+    _events: Subscription,
 }
 
 pub struct TerminalView {
@@ -122,11 +147,13 @@ pub struct TerminalView {
     title_at: Instant,
     pub cwd: Option<PathBuf>,
     pub running: Option<String>,
+    started: Instant,
     pub last_code: i32,
     /// Doldurulacak alan adları; Enter, Ctrl+C ya da komut başlayınca silinir.
     pending: Vec<String>,
     /// Fare basıldığı görünür hücre; bırakılınca aynıysa tıklama sayılır.
     press: Option<(usize, usize)>,
+    search: Option<Search>,
     _tasks: [Task<()>; 2],
 }
 
@@ -187,6 +214,7 @@ impl TerminalView {
                     for event in batch {
                         this.handle_event(event, cx);
                     }
+                    this.schedule_recount(cx);
                     cx.notify();
                 });
                 if alive.is_err() {
@@ -206,13 +234,17 @@ impl TerminalView {
                                 this.title = None;
                             }
                             this.running = Some(command.clone());
+                            this.started = Instant::now();
                             cx.emit(TerminalEvent::CommandRun(command));
                         }
                         ShellEvent::Prompt { code, cwd } => {
-                            this.running = None;
                             this.title = None;
                             this.last_code = code;
                             this.cwd = Some(cwd);
+                            if let Some(command) = this.running.take() {
+                                let took = this.started.elapsed();
+                                cx.emit(TerminalEvent::CommandFinished { command, took });
+                            }
                         }
                     }
                     cx.emit(TerminalEvent::Changed);
@@ -236,9 +268,11 @@ impl TerminalView {
             title_at: Instant::now(),
             cwd,
             running: None,
+            started: Instant::now(),
             last_code: 0,
             pending: Vec::new(),
             press: None,
+            search: None,
             _tasks: [terminal_task, shell_task],
         }
     }
@@ -477,6 +511,201 @@ impl TerminalView {
         cx.notify();
     }
 
+    // ---- Arama ----
+
+    /// Klavye bu terminalde ya da arama kutusunda.
+    pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
+        self.focus.is_focused(window)
+            || self
+                .search
+                .as_ref()
+                .is_some_and(|search| search.input.focus_handle(cx).is_focused(window))
+    }
+
+    pub fn output(&self) -> Output {
+        Output(self.session.term.clone())
+    }
+
+    /// Arama kutusunu bu sorguyla açar ve bulunan satıra gider.
+    pub fn search_at(
+        &mut self,
+        query: &str,
+        line: &FoundLine,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_search(window, cx);
+        if let Some(search) = &self.search {
+            let query = query.to_string();
+            search
+                .input
+                .update(cx, |input, cx| input.set_value(query, window, cx));
+        }
+        search::mark(&mut self.session.term.lock(), line);
+        self.set_query(query, cx);
+    }
+
+    /// Arama kutusunu açar; tek satırlık seçim varsa onu arar.
+    pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(search) = &self.search {
+            search.input.update(cx, |input, cx| {
+                input.focus(window, cx);
+                input.select_all(window, cx);
+            });
+            return;
+        }
+        let selected = self.session.term.lock().selection_to_string();
+        let query = selected
+            .map(|text| text.trim().to_string())
+            .filter(|text| !text.contains('\n') && text.chars().count() <= 200)
+            .unwrap_or_default();
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(tr!("terminal.search"))
+                .default_value(query.clone())
+        });
+        let events = cx.subscribe(&input, |this, input, event: &InputEvent, cx| match event {
+            InputEvent::Change => {
+                let query = input.read(cx).value();
+                this.set_query(&query, cx);
+            }
+            InputEvent::PressEnter { shift, .. } => {
+                this.find(if *shift { Step::Newer } else { Step::Older }, cx)
+            }
+            _ => {}
+        });
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.select_all(window, cx);
+        });
+        self.search = Some(Search {
+            input,
+            regex: None,
+            found: Found::default(),
+            recount: None,
+            _events: events,
+        });
+        self.set_query(&query, cx);
+    }
+
+    fn set_query(&mut self, query: &str, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            search.regex = search::compile(query);
+            search.found = Found::default();
+        }
+        self.find(Step::Nearest, cx);
+    }
+
+    fn find(&mut self, step: Step, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search
+            && let Some(regex) = &mut search.regex
+        {
+            search.found = search::go(&mut self.session.term.lock(), regex, step);
+        }
+        cx.notify();
+    }
+
+    /// Eşleşme seçili kalır, klavye terminale döner.
+    fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// Yoğun çıktıda her olayda değil, aralıklarla yeniden sayar.
+    fn schedule_recount(&mut self, cx: &mut Context<Self>) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+        if search.regex.is_none() || search.recount.is_some() {
+            return;
+        }
+        search.recount = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RECOUNT).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(search) = &mut this.search {
+                    search.recount = None;
+                    if let Some(regex) = &mut search.regex {
+                        search.found = search::count(&this.session.term.lock(), regex);
+                    }
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    fn render_search(&self, search: &Search, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let Found { total, current } = search.found;
+        let count = match current {
+            _ if search.regex.is_none() => SharedString::default(),
+            _ if total == 0 => tr!("terminal.search_none"),
+            Some(ix) => format!("{}/{total}", ix + 1).into(),
+            None => total.to_string().into(),
+        };
+        let step = |id: &'static str, icon: IconName, hint: SharedString, step: Step| {
+            Button::new(id)
+                .icon(icon)
+                .ghost()
+                .xsmall()
+                .tooltip(hint)
+                .on_click(cx.listener(move |this, _, _, cx| this.find(step, cx)))
+        };
+        h_flex()
+            .id("terminal-search")
+            .key_context("TerminalSearch")
+            .on_action(
+                cx.listener(|this, _: &CloseSearch, window, cx| this.close_search(window, cx)),
+            )
+            .absolute()
+            .top_1()
+            .right_2()
+            .w(px(320.))
+            .max_w_full()
+            .occlude()
+            .p_1()
+            .gap_1()
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.popover)
+            .text_color(theme.popover_foreground)
+            .shadow_md()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&search.input).small()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(count),
+            )
+            .child(step(
+                "search-older",
+                IconName::ChevronUp,
+                tr!("terminal.search_older"),
+                Step::Older,
+            ))
+            .child(step(
+                "search-newer",
+                IconName::ChevronDown,
+                tr!("terminal.search_newer"),
+                Step::Newer,
+            ))
+            .child(
+                Button::new("search-close")
+                    .icon(IconName::Close)
+                    .ghost()
+                    .xsmall()
+                    .tooltip(tr!("terminal.search_close"))
+                    .on_click(cx.listener(|this, _, window, cx| this.close_search(window, cx))),
+            )
+    }
+
     // ---- Fare ----
 
     /// Penceredeki konumun görünür hücresi ve hücrenin hangi yarısı olduğu.
@@ -698,6 +927,8 @@ impl TerminalView {
 
         let term = self.session.term.lock();
         let spans = paint::highlights(&term, &self.pending);
+        let regex = self.search.as_mut().and_then(|s| s.regex.as_mut());
+        let found = regex.map_or_else(Vec::new, |regex| search::visible(&term, regex));
         let metrics = Metrics {
             origin: bounds.origin,
             cell: self.cell,
@@ -705,6 +936,7 @@ impl TerminalView {
             font_size,
             focused: self.focus.is_focused(window) && window.is_window_active(),
             spans: &spans,
+            found: &found,
         };
         let frame = paint::layout(&term, &palette, &metrics, window);
         drop(term);
@@ -742,7 +974,7 @@ impl Render for TerminalView {
             .flatten()
             .map(|cursor| (cursor, self.marked.clone(), theme.mono_font_family.clone()));
 
-        div()
+        let terminal = div()
             .id("terminal")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
@@ -859,7 +1091,18 @@ impl Render for TerminalView {
                 menu.action_context(this.focus.clone())
                     .menu_with_enable(tr!("terminal.copy"), Box::new(Copy), selected)
                     .menu(tr!("terminal.paste"), Box::new(Paste))
-            })
+                    .menu(tr!("terminal.search_menu"), Box::new(SearchOutput))
+            });
+        let search = self
+            .search
+            .as_ref()
+            .map(|search| self.render_search(search, cx).into_any_element());
+        // Kutu konsolun içinde olsaydı yazılanlar kabuğa da giderdi.
+        div()
+            .relative()
+            .size_full()
+            .child(terminal)
+            .children(search)
     }
 }
 

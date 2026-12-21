@@ -57,6 +57,7 @@ settings:
   language: "Dil"
   hint: "Ayarlar (Ctrl+,)"
   update_check: "Güncellemeleri günde bir denetle"
+  notify_done: "Uzun komut bitince masaüstünde bildir"
 
 backup:
   label: "Komutlar ve veriler"
@@ -141,7 +142,28 @@ session:
   name: "Oturum adı"
   panel_hint: "Oturumlar (Ctrl+Shift+B)"
 
+find:
+  title: "Açık oturumlarda ara"
+  hint: "Açık oturumlarda ara (Ctrl+Shift+H)"
+  help: "Açık oturumlardaki bütün terminallerin çıktısında arar."
+  matches: "%{count} eşleşme"
+
 terminal:
+  search_hint: "Bu terminalde ara (Ctrl+Shift+G)"
+  search_tile_hint: "Bu terminalde ara"
+  search: "Çıktıda ara…"
+  search_menu: "Çıktıda ara…"
+  search_none: "Sonuç yok"
+  search_older: "Yukarıdaki eşleşme (Enter)"
+  search_newer: "Aşağıdaki eşleşme (Shift+Enter)"
+  search_close: "Aramayı kapat (Esc)"
+  finished: "Komut bitti"
+  failed: "Komut hata verdi"
+  finished_command: "Bitti: %{command}"
+  failed_command: "Hata verdi: %{command}"
+  hours: "%{hours} sa %{minutes} dk"
+  minutes: "%{minutes} dk %{seconds} sn"
+  seconds: "%{seconds} sn"
   last_command: "Son komut: %{line}"
   folder_hint: "Klasör seç ve terminali oraya götür"
   close_hint: "Terminali kapat (Ctrl+Shift+W)"

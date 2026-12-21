@@ -15,7 +15,11 @@ use gpui_kit::{
 
 use crate::i18n::tr;
 
-use super::{NewSession, Target, Workspace, model::Session, tiles::Dragged};
+use super::{
+    NewSession, Target, Workspace,
+    model::Session,
+    tiles::{Dragged, unseen_dot},
+};
 
 impl Workspace {
     fn render_session(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
@@ -89,7 +93,8 @@ impl Workspace {
                                         status = status
                                     )),
                             ),
-                    ),
+                    )
+                    .children(unseen_dot(&session.terminals, cx)),
             )
             .when(open, |el| {
                 el.child(

@@ -48,6 +48,12 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
   vurgulanır, sayıları başlık çubuğundaki zilde görünür. [Ayrıntısı aşağıda.](#notlar-metin-ve-yapılacaklar)
 - **Terminalleri döşer.** Satır × sütun düzenini fareyle seç, 1×1'den 3×3'e; sekmeleri
   gözler arasında sürükle.
+- **Çıktıda arar.** Terminallerin üstündeki büyüteç, yukarı kaymış satırlar dahil bulunduğun
+  terminalde arar. Başlık çubuğundaki ise açık oturumların bütün terminallerinde arar; bir
+  satırı seçince oraya gidersin.
+- **Bitince haber verir.** Sen başka yerdeyken biten komutun sekmesinde ve oturumunda bir nokta
+  çıkar. Pencere arkadaysa ve komut 10 saniyeden uzun sürdüyse masaüstü bildirimi de gelir;
+  tıklayınca o terminale gidersin. Bildirim Ayarlar'dan kapatılabilir.
 - **Klasörü fareyle değiştirir.** Masaüstünün kendi penceresinden klasörü seç, terminal
   oraya gitsin; uzun `cd` yolları yazma.
 - **Ad verdirir.** Oturumu ya da terminali çift tıklayıp adlandır.
@@ -227,6 +233,9 @@ ve `rsync` gibi 27 parametrik tanım uygulamayla gelir.
 | --- | --- |
 | Ctrl+Shift+F | Komut ara |
 | ↑ ↓, Enter, Ctrl+Enter, Esc | Aramada: gez, yapıştır, çalıştır, konsola dön |
+| Ctrl+Shift+G | Terminal çıktısında ara |
+| Ctrl+Shift+H | Açık oturumların hepsinin çıktısında ara |
+| Enter, Shift+Enter, Esc | Çıktı aramasında: yukarıdaki, aşağıdaki eşleşme, kapat |
 | Ctrl+Shift+N | Yeni komut |
 | Ctrl+Shift+Space | Doldurulacak sonraki alan |
 | Ctrl+Shift+O | Yeni oturum |

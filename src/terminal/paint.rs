@@ -36,6 +36,8 @@ pub struct Metrics<'a> {
     pub focused: bool,
     /// Doldurulacak alanların görünür konumları (boşsa vurgu yok).
     pub spans: &'a [Span],
+    /// Aramada bulunanlar; `true` olan seçilidir.
+    pub found: &'a [(Span, bool)],
 }
 
 /// Aynı biçimde çizilen ardışık ASCII hücreler tek parça halinde
@@ -60,6 +62,7 @@ pub fn layout(
         font_size,
         focused,
         spans,
+        found,
     } = *metrics;
     let content = term.renderable_content();
     let offset = content.display_offset;
@@ -245,6 +248,12 @@ pub fn layout(
     }
     // Alan vurgusu metnin altında kalsın diye yazıdan önce çizilir.
     let highlight = palette.resolve(Color::Named(NamedColor::Yellow), content.colors);
+    for (span, current) in found {
+        let width = cell.width * (span.end - span.start) as f32;
+        let bounds = Bounds::new(at(span.row, span.start), size(width, cell.height));
+        let opacity = if *current { 0.55 } else { 0.25 };
+        frame.quads.push(fill(bounds, highlight.opacity(opacity)));
+    }
     for span in spans {
         let at_row = at(span.row, span.start);
         let width = cell.width * (span.end - span.start) as f32;

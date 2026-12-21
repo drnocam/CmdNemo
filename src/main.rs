@@ -54,6 +54,7 @@ icon_assets!(
         ExternalLink,
         FolderClosed,
         FolderOpen,
+        FolderSearch,
         Grid2x2,
         GripVertical,
         Import,

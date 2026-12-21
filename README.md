@@ -49,6 +49,12 @@ All of it is still there after you close a session or the app.
   and counted on the bell in the title bar. [More below.](#notes-text-and-to-do-lists)
 - **Tiles terminals.** Pick rows × columns with the mouse, from 1×1 to 3×3, and drag tabs
   between tiles.
+- **Searches the output.** The magnifier above the terminals finds text in the current one,
+  including what has scrolled away. The one in the title bar searches every terminal in the
+  open sessions; pick a line to go to it.
+- **Tells you when it's done.** A dot marks the tab and session where a command finished while
+  you were elsewhere. If the window is in the background and the command took over 10 seconds,
+  you also get a desktop notification; click it to go to that terminal. Can be turned off in Settings.
 - **Changes folders with the mouse.** Choose a folder in your desktop's own dialog and the
   terminal goes there; no long `cd` paths to type.
 - **Names things.** Double-click a session or terminal to rename it.
@@ -228,6 +234,9 @@ definitions come with the app, among them `tar`, `grep`, `find` and `rsync`.
 | --- | --- |
 | Ctrl+Shift+F | Search commands |
 | ↑ ↓, Enter, Ctrl+Enter, Esc | In search: move, paste, run, back to the console |
+| Ctrl+Shift+G | Search the terminal output |
+| Ctrl+Shift+H | Search the output of all open sessions |
+| Enter, Shift+Enter, Esc | In output search: match above, match below, close |
 | Ctrl+Shift+N | New command |
 | Ctrl+Shift+Space | Next field to fill in |
 | Ctrl+Shift+O | New session |

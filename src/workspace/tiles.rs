@@ -73,9 +73,32 @@ fn drop_edge(style: StyleRefinement, forward: bool, color: Hsla) -> StyleRefinem
     .border_color(color)
 }
 
-/// Klasör ve son komut.
-fn terminal_hint(terminal: &Terminal) -> String {
-    let folder = short_path(&terminal.cwd);
+/// Bakılmadan biten komutun noktası; hata verdiyse kırmızıdır.
+pub(super) fn unseen_dot<'a>(
+    terminals: impl IntoIterator<Item = &'a Terminal>,
+    cx: &App,
+) -> Option<Div> {
+    let mut unseen = terminals.into_iter().filter(|t| t.unseen).peekable();
+    unseen.peek()?;
+    let color = if unseen.any(|t| t.failed(cx)) {
+        cx.theme().danger
+    } else {
+        cx.theme().success
+    };
+    Some(div().flex_none().size_2().rounded_full().bg(color))
+}
+
+/// Klasör, son komut ve bakılmadan bittiyse sonucu.
+fn terminal_hint(terminal: &Terminal, cx: &App) -> String {
+    let mut folder = short_path(&terminal.cwd);
+    if terminal.unseen {
+        let done = if terminal.failed(cx) {
+            tr!("terminal.failed")
+        } else {
+            tr!("terminal.finished")
+        };
+        folder = format!("{done}\n{folder}");
+    }
     let Some(line) = terminal.last_command.lines().next() else {
         return folder;
     };
@@ -123,6 +146,18 @@ impl Workspace {
             )
             .when(tiled, |el| {
                 el.child(
+                    Button::new("search")
+                        .icon(IconName::Search)
+                        .ghost()
+                        .xsmall()
+                        .tooltip(tr!("terminal.search_tile_hint"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.show_terminal(id, window, cx);
+                            this.search_active(window, cx);
+                        })),
+                )
+                .child(
                     Button::new("detach")
                         .icon(Lucide::SquareArrowOutUpRight)
                         .ghost()
@@ -221,7 +256,7 @@ impl Workspace {
             label: label.clone(),
             rank: session.tab_rank(TabKey::Terminal(id)),
         };
-        let hint = terminal_hint(terminal);
+        let hint = terminal_hint(terminal, cx);
         let this = cx.entity();
 
         let tab = h_flex()
@@ -250,6 +285,7 @@ impl Workspace {
             // Alt+sayı kısayolundaki sıra; adsız terminalleri de ayırt eder.
             .child(Self::number(session, id, cx))
             .child(div().min_w_0().truncate().child(label))
+            .children(unseen_dot([terminal], cx))
             .child(Self::terminal_buttons(id, false, cx).when(!active, |el| {
                 el.invisible().group_hover(group, |el| el.visible())
             }))
@@ -328,6 +364,7 @@ impl Workspace {
                 .text_color(color),
             )
             .child(div().min_w_0().truncate().child(label))
+            .children(unseen_dot(tiles.iter().copied(), cx))
             .child(
                 Button::new("unsplit")
                     .icon(Lucide::Ungroup)
@@ -453,6 +490,14 @@ impl Workspace {
                             })),
                     ),
             )
+            .child(
+                Button::new("search-terminal")
+                    .icon(IconName::Search)
+                    .ghost()
+                    .small()
+                    .tooltip(tr!("terminal.search_hint"))
+                    .on_click(cx.listener(|this, _, window, cx| this.search_active(window, cx))),
+            )
             .child(self.render_grid_picker(session, cx))
     }
 
@@ -563,7 +608,7 @@ impl Workspace {
                 rank: session.tab_rank(TabKey::Terminal(terminal.id)),
             };
             let id = terminal.id;
-            let hint = terminal_hint(terminal);
+            let hint = terminal_hint(terminal, cx);
             let this = cx.entity();
             let buttons = Self::terminal_buttons(id, true, cx);
             let theme = cx.theme();
