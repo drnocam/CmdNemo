@@ -3,7 +3,7 @@ members = ["crates/*"]
 
 [package]
 name = "CmdNemo"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.100"
 description = "A desktop terminal that remembers your commands"
@@ -21,6 +21,7 @@ anyhow = "1"
 async-channel = "2"
 cmd-builder-core = { path = "crates/cmd-builder-core" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+jiff = { version = "1", features = ["serde"] }
 dirs = "6"
 futures-lite = "2"
 gpui-kit = "1.0.0"

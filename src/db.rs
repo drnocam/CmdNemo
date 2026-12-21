@@ -29,7 +29,9 @@ use crate::{
     cards::{CardDetail, CardRun, RUN_LIMIT, Template},
     fuzzy,
     i18n::tr,
-    instance, seed,
+    instance,
+    notes::{Note, NoteKind, TodoItem},
+    seed,
 };
 
 /// Ertelenmiş yazmaların diske en geç yazılma aralığı.
@@ -118,6 +120,8 @@ pub struct Snapshot {
     pub sessions: Vec<SessionRow>,
     /// Position, id sıralı.
     pub terminals: Vec<TerminalRow>,
+    /// Son düzenlemeye göre; sıralamayı arayüz yapar.
+    pub notes: Vec<Note>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -245,6 +249,9 @@ pub enum Op {
     DeleteSession(i64),
     PutTerminal(TerminalRow),
     DeleteTerminal(i64),
+    /// Kimlik 0 olan not yenidir; arayüz kimliği kendisi verir.
+    PutNote(Note),
+    DeleteNote(i64),
     Search(Search, async_channel::Sender<SearchResult>),
     Categories(async_channel::Sender<Vec<(String, usize)>>),
 }
@@ -556,6 +563,15 @@ async fn migrate(conn: &Connection) -> Result<()> {
             use_count INTEGER NOT NULL,
             PRIMARY KEY (session_id, command)
         )",
+        "CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            items TEXT NOT NULL,
+            session_id INTEGER,
+            updated INTEGER NOT NULL
+        )",
     ] {
         conn.execute(sql, ()).await?;
     }
@@ -715,7 +731,33 @@ async fn load(conn: &Connection) -> Result<Snapshot> {
             },
         )
         .await?,
+        notes: load_notes(conn).await?,
     })
+}
+
+async fn load_notes(conn: &Connection) -> Result<Vec<Note>> {
+    select(
+        conn,
+        "SELECT id, kind, title, body, items, session_id, updated FROM notes ORDER BY id",
+        (),
+        |row| {
+            let items: String = row.get(4)?;
+            Ok(Note {
+                id: row.get(0)?,
+                kind: match row.get::<String>(1)?.as_str() {
+                    "todo" => NoteKind::Todo,
+                    _ => NoteKind::Text,
+                },
+                title: row.get(2)?,
+                body: row.get(3)?,
+                // Bozuk madde listesi açılışı engellemez; liste boş görünür.
+                items: serde_json::from_str::<Vec<TodoItem>>(&items).unwrap_or_default(),
+                session: row.get(5)?,
+                updated: row.get(6)?,
+            })
+        },
+    )
+    .await
 }
 
 async fn select<P: IntoParams, T>(
@@ -866,9 +908,20 @@ async fn apply(conn: &Connection, op: Op) -> Result<()> {
                 .await?;
                 conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])
                     .await?;
+                // Kimlik yeniden kullanılabilir; notlar bağlantısız kalır, silinmez.
+                conn.execute(
+                    "UPDATE notes SET session_id = NULL WHERE session_id = ?1",
+                    params![id],
+                )
+                .await?;
                 Ok(())
             })
             .await?;
+        }
+        Op::PutNote(note) => put_note(conn, &note).await?,
+        Op::DeleteNote(id) => {
+            conn.execute("DELETE FROM notes WHERE id = ?1", params![id])
+                .await?;
         }
         Op::PutTerminal(row) => put_terminal(conn, &row).await?,
         Op::DeleteTerminal(id) => {
@@ -1302,6 +1355,7 @@ async fn export(conn: &Connection, everything: bool) -> Result<Backup> {
                 |row| Ok((row.get(0)?, history_at(row, 1)?)),
             )
             .await?,
+            notes: Some(snapshot.notes),
         })
     } else {
         None
@@ -1441,6 +1495,19 @@ async fn replace_personal(conn: &Connection, personal: &Personal) -> Result<()> 
     for row in &personal.terminals {
         put_terminal(conn, row).await?;
     }
+    match &personal.notes {
+        Some(notes) => {
+            conn.execute("DELETE FROM notes", ()).await?;
+            for note in notes {
+                put_note(conn, note).await?;
+            }
+        }
+        // Eski sürüm yedeği: notlar kalır, oturum bağları kopar.
+        None => {
+            conn.execute("UPDATE notes SET session_id = NULL", ())
+                .await?;
+        }
+    }
     for entry in &personal.history {
         conn.execute(
             "INSERT OR REPLACE INTO history (command, last_used, use_count) VALUES (?1, ?2, ?3)",
@@ -1469,6 +1536,29 @@ async fn put_session(conn: &Connection, row: &SessionRow) -> Result<()> {
         "INSERT OR REPLACE INTO sessions (id, name, position, layout)
          VALUES (?1, ?2, ?3, ?4)",
         params![row.id, row.name.as_str(), row.position, row.layout.as_str()],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn put_note(conn: &Connection, note: &Note) -> Result<()> {
+    let items = serde_json::to_string(&note.items).unwrap_or_else(|_| "[]".into());
+    let kind = match note.kind {
+        NoteKind::Text => "text",
+        NoteKind::Todo => "todo",
+    };
+    conn.execute(
+        "INSERT OR REPLACE INTO notes (id, kind, title, body, items, session_id, updated)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            note.id,
+            kind,
+            note.title.as_str(),
+            note.body.as_str(),
+            items,
+            note.session.map_or(Value::Null, Value::from),
+            note.updated
+        ],
     )
     .await?;
     Ok(())
@@ -2467,6 +2557,120 @@ mod tests {
         assert_eq!(search(&store, history_scope(Some(5)), "").total, 0);
         // Genel geçmiş silinmez.
         assert_eq!(search(&store, history_scope(None), "").total, 1);
+    }
+
+    fn note(id: i64, title: &str, session: Option<i64>) -> Note {
+        Note {
+            id,
+            title: title.into(),
+            body: "gövde".into(),
+            session,
+            updated: 10,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn notes_survive_reopen_and_can_be_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        let (store, _) = open(&path);
+        let list = Note {
+            kind: NoteKind::Todo,
+            items: vec![TodoItem {
+                text: "süt".into(),
+                done: false,
+                due: Some(jiff::civil::date(2026, 1, 2)),
+            }],
+            ..note(2, "liste", Some(3))
+        };
+        store.send(Op::PutNote(note(1, "bir", None)));
+        store.send(Op::PutNote(list.clone()));
+        store.send(Op::PutNote(note(1, "değişti", None)));
+        drop(store);
+
+        let (store, snapshot) = open(&path);
+        assert_eq!(snapshot.notes, vec![note(1, "değişti", None), list]);
+        store.send(Op::DeleteNote(1));
+        drop(store);
+        let (_, snapshot) = open(&path);
+        assert_eq!(snapshot.notes.len(), 1);
+        assert_eq!(snapshot.notes[0].id, 2);
+    }
+
+    #[test]
+    fn deleting_a_session_keeps_and_unlinks_its_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        let (store, _) = open(&path);
+        store.send(Op::PutNote(note(1, "a", Some(5))));
+        store.send(Op::PutNote(note(2, "b", Some(6))));
+        store.send(Op::DeleteSession(5));
+        drop(store);
+
+        let (_, snapshot) = open(&path);
+        assert_eq!(snapshot.notes.len(), 2);
+        assert_eq!(snapshot.notes[0].session, None);
+        assert_eq!(snapshot.notes[1].session, Some(6));
+    }
+
+    #[test]
+    fn full_backup_round_trips_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = used_store(&dir.path().join("a.db"));
+        source.send(Op::PutNote(note(1, "not", Some(7))));
+        let file = dir.path().join("yedek.json");
+        export(&source, true).write(&file).unwrap();
+        let backup = Backup::read(&file).unwrap();
+        assert_eq!(backup, export(&source, true));
+
+        let path = dir.path().join("b.db");
+        let (store, _) = open(&path);
+        store.send(Op::PutNote(note(9, "yerel", None)));
+        let safety = dir.path().join("onceki.json");
+        restore(&store, &backup, RestoreMode::Replace(safety)).unwrap();
+        drop(store);
+
+        let (_, snapshot) = open(&path);
+        assert_eq!(snapshot.notes, vec![note(1, "not", Some(7))]);
+    }
+
+    #[test]
+    fn commands_backup_has_no_notes_and_keeps_them_on_replace() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = used_store(&dir.path().join("a.db"));
+        let commands = export(&source, false);
+        assert!(commands.personal.is_none());
+
+        let path = dir.path().join("b.db");
+        let (store, _) = open(&path);
+        store.send(Op::PutNote(note(1, "yerel", Some(7))));
+        let safety = dir.path().join("onceki.json");
+        restore(&store, &commands, RestoreMode::Replace(safety)).unwrap();
+        drop(store);
+
+        let (_, snapshot) = open(&path);
+        assert_eq!(snapshot.notes, vec![note(1, "yerel", Some(7))]);
+    }
+
+    #[test]
+    fn full_backup_without_notes_keeps_them_unlinked() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = used_store(&dir.path().join("a.db"));
+        let mut backup = export(&source, true);
+        if let Some(personal) = backup.personal.as_mut() {
+            personal.notes = None;
+        }
+
+        let path = dir.path().join("b.db");
+        let (store, _) = open(&path);
+        store.send(Op::PutNote(note(1, "yerel", Some(7))));
+        let safety = dir.path().join("onceki.json");
+        restore(&store, &backup, RestoreMode::Replace(safety)).unwrap();
+        drop(store);
+
+        let (_, snapshot) = open(&path);
+        assert_eq!(snapshot.notes, vec![note(1, "yerel", None)]);
     }
 
     fn export(store: &Store, everything: bool) -> Backup {

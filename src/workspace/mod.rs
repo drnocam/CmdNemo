@@ -14,12 +14,14 @@ use gpui_kit::{
     assets::IconName as Lucide,
     component::{
         ActiveTheme as _, IconName, Sizable as _, TitleBar, WindowExt as _,
+        badge::Badge,
         button::{Button, ButtonVariant, ButtonVariants as _},
         dialog::DialogFooter,
         h_flex,
         input::{Input, InputState},
         notification::Notification,
         resizable::{h_resizable, resizable_panel},
+        tab::{Tab, TabBar},
         v_flex,
     },
     *,
@@ -31,6 +33,8 @@ use crate::{
     i18n::tr,
     layout::Layout,
     library::Library,
+    notes,
+    notes_panel::NotesPanel,
     panel::{CommandPanel, PanelEvent},
     settings,
     shell::Integration,
@@ -113,9 +117,21 @@ enum Target {
     Terminal(i64),
 }
 
+/// Sağ panelin açık sekmesi; kalıcı değildir.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum RightTab {
+    #[default]
+    Commands,
+    Notes,
+}
+
 pub struct Workspace {
     library: Entity<Library>,
     panel: Entity<CommandPanel>,
+    notes: Entity<NotesPanel>,
+    right_tab: RightTab,
+    /// Gece yarısını anlamak için son görülen gün.
+    today: jiff::civil::Date,
     integration: Option<Integration>,
     sessions: Vec<Session>,
     selected: Option<i64>,
@@ -132,6 +148,7 @@ pub struct Workspace {
     focus: FocusHandle,
     _panel: Subscription,
     _update: Subscription,
+    _library: Subscription,
     _idle: Task<()>,
 }
 
@@ -144,6 +161,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Self {
         let panel = cx.new(|cx| CommandPanel::new(library.clone(), window, cx));
+        let notes = cx.new(|cx| NotesPanel::new(library.clone(), window, cx));
+        let library_watch = cx.observe(&library, |_, _, cx| cx.notify());
         let subscription =
             cx.subscribe_in(&panel, window, |this, _, event, window, cx| match event {
                 PanelEvent::Send { command, run } => this.send(command, *run, window, cx),
@@ -152,7 +171,11 @@ impl Workspace {
         let idle = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(IDLE_CHECK).await;
-                if this.update(cx, |this, cx| this.trim_idle(cx)).is_err() {
+                let alive = this.update(cx, |this, cx| {
+                    this.trim_idle(cx);
+                    this.check_day(cx);
+                });
+                if alive.is_err() {
                     break;
                 }
             }
@@ -173,6 +196,9 @@ impl Workspace {
             ),
             library,
             panel,
+            notes,
+            right_tab: RightTab::Commands,
+            today: notes::today(),
             integration,
             sessions: model::load(stored.0, stored.1),
             selected: None,
@@ -182,6 +208,7 @@ impl Workspace {
             focus: cx.focus_handle(),
             _panel: subscription,
             _update: cx.observe(&update::shared(cx), |_, _, cx| cx.notify()),
+            _library: library_watch,
             _idle: idle,
         };
         // İlk kurulumda boş pencere yerine çalışır bir terminal karşılasın.
@@ -190,6 +217,7 @@ impl Workspace {
         } else {
             this.focus.focus(window, cx);
         }
+        this.sync_notes(cx);
         this
     }
 
@@ -266,7 +294,33 @@ impl Workspace {
         self.panel.update(cx, |panel, cx| {
             panel.set_session(name.map(|name| (id, name)), cx)
         });
+        self.sync_notes(cx);
         cx.notify();
+    }
+
+    /// Notlar sekmesine açık oturumu ve oturum adlarını verir.
+    fn sync_notes(&self, cx: &mut Context<Self>) {
+        let current = self.selected.and_then(|id| {
+            self.session(id)
+                .map(|s| (id, SharedString::from(s.name.clone())))
+        });
+        let sessions: Vec<(i64, SharedString)> = self
+            .sessions
+            .iter()
+            .map(|s| (s.id, SharedString::from(s.name.clone())))
+            .collect();
+        self.notes
+            .update(cx, |notes, cx| notes.set_sessions(current, sessions, cx));
+    }
+
+    /// Gün değiştiyse geciken maddeler yeniden işaretlenir.
+    fn check_day(&mut self, cx: &mut Context<Self>) {
+        let today = notes::today();
+        if today != self.today {
+            self.today = today;
+            self.notes.update(cx, |_, cx| cx.notify());
+            cx.notify();
+        }
     }
 
     fn open_session(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
@@ -383,11 +437,14 @@ impl Workspace {
                 this.end_session(id, window, cx);
                 this.sessions.retain(|s| s.id != id);
                 this.library.read(cx).delete_session(id);
+                this.library
+                    .update(cx, |library, cx| library.unlink_notes(id, cx));
                 if this.selected == Some(id) {
                     this.selected = None;
                     this.panel
                         .update(cx, |panel, cx| panel.set_session(None, cx));
                 }
+                this.sync_notes(cx);
                 cx.notify();
             },
         );
@@ -988,6 +1045,7 @@ impl Workspace {
                 self.store_terminal(id, cx);
             }
         }
+        self.sync_notes(cx);
         cx.notify();
     }
 
@@ -1006,7 +1064,9 @@ impl Workspace {
         let value = self.show_right;
         self.library
             .update(cx, |library, _| library.set_setting("show_right", value));
-        if !value {
+        if value {
+            self.right_tab = RightTab::Commands;
+        } else {
             self.focus_active(window, cx);
         }
         cx.notify();
@@ -1016,8 +1076,60 @@ impl Workspace {
         if !self.show_right {
             self.toggle_right(window, cx);
         }
+        self.right_tab = RightTab::Commands;
         self.panel
             .update(cx, |panel, cx| panel.focus_search(window, cx));
+    }
+
+    /// Çan düğmesi: sağ paneli notlar sekmesinde açar; gecikme varsa onu gösterir.
+    fn open_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.show_right {
+            self.toggle_right(window, cx);
+        }
+        self.right_tab = RightTab::Notes;
+        if self.library.read(cx).overdue_count() > 0 {
+            self.notes
+                .update(cx, |notes, cx| notes.show_overdue(window, cx));
+        }
+        cx.notify();
+    }
+
+    /// Sağ panel: üstte Komutlar ve Notlar sekmeleri, altında seçili içerik.
+    fn render_right(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let count = self.library.read(cx).notes().len();
+        let selected = match self.right_tab {
+            RightTab::Commands => 0,
+            RightTab::Notes => 1,
+        };
+        v_flex()
+            .size_full()
+            .bg(cx.theme().sidebar)
+            .child(
+                TabBar::new("right-tabs")
+                    .underline()
+                    .small()
+                    .w_full()
+                    .flex_none()
+                    .selected_index(selected)
+                    .child(Tab::new().flex_1().label(tr!("note.tab_commands")))
+                    .child(
+                        Tab::new()
+                            .flex_1()
+                            .label(tr!("note.tab_notes", count = count)),
+                    )
+                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                        this.right_tab = if *ix == 0 {
+                            RightTab::Commands
+                        } else {
+                            RightTab::Notes
+                        };
+                        cx.notify();
+                    })),
+            )
+            .child(div().flex_1().min_h_0().child(match self.right_tab {
+                RightTab::Commands => self.panel.clone().into_any_element(),
+                RightTab::Notes => self.notes.clone().into_any_element(),
+            }))
     }
 
     fn zoom(&mut self, size: f32, cx: &mut Context<Self>) {
@@ -1029,6 +1141,7 @@ impl Workspace {
     fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let library = self.library.clone();
         let update = update::shared(cx).read(cx).pending().map(str::to_string);
+        let overdue = self.library.read(cx).overdue_count();
         TitleBar::new().child(
             h_flex()
                 .w_full()
@@ -1070,6 +1183,22 @@ impl Workspace {
                         .tooltip(tr!("update.button_hint"))
                         .on_click(|_, window, cx| about::open(window, cx))
                 }))
+                .child(
+                    Badge::new().count(overdue).color(cx.theme().danger).child(
+                        Button::new("notes-bell")
+                            .icon(Lucide::Bell)
+                            .ghost()
+                            .small()
+                            .tooltip(if overdue > 0 {
+                                tr!("note.overdue_hint", count = overdue)
+                            } else {
+                                tr!("note.no_overdue")
+                            })
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.open_notes(window, cx)),
+                            ),
+                    ),
+                )
                 .child(
                     Button::new("specs")
                         .icon(Lucide::Terminal)
@@ -1233,7 +1362,7 @@ impl Render for Workspace {
                                 .size(px(self.widths.1))
                                 .size_range(px(260.)..px(640.))
                                 .fixed()
-                                .child(self.panel.clone()),
+                                .child(self.render_right(cx)),
                         ),
                 ),
             )

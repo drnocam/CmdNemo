@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon/256.png" width="112" alt="CmdNemo simgesi">
   <h1>CmdNemo</h1>
-  <p><strong>Komutlarını senin yerine hatırlayan terminal.</strong></p>
+  <p><strong>Kaldığın yeri hatırlayan terminal: komutların, oturumların, klasörlerin ve notların.</strong></p>
   <p><a href="README.md">English</a> · Türkçe</p>
 </div>
 
@@ -9,7 +9,24 @@
 
 O `docker` komutunu geçen ay da aramıştın, şimdi yine arıyorsun. CmdNemo, komutlarını
 konsolun hemen yanında tutan bir Linux masaüstü terminalidir: açıklamalı, etiketli,
-aranabilir ve tek tıkla çalışmaya hazır.
+aranabilir ve tek tıkla çalışmaya hazır. Çalıştığın yeri de saklar: oturumu, terminallerini,
+klasörlerini ve orada en son ne çalıştırdığını.
+
+![40 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma ve geciken işi işaretleme](docs/demo.gif)
+
+[Daha net video olarak izle (MP4, 40 saniye, İngilizce)](docs/demo.mp4)
+
+## Neleri hatırlar?
+
+| | |
+| --- | --- |
+| **Komutlar** | Başlık, açıklama ve etiketle kayıtlı; her kart, ondan çalıştırdığın ya da kopyaladığın son 10 komutu tutar. |
+| **Oturumlar** | Her projeye bir tane: adı, sekmeleri ve terminal düzeni. |
+| **Klasörler ve son komutlar** | Her terminalin bulunduğu klasör ve orada kullanılan son komut. İkisini de görmek için sekmenin üzerine gel. Komut yalnız gösterilir, kendiliğinden yeniden çalıştırılmaz. |
+| **Geçmiş** | Buradaki zsh ve bash terminallerinde çalışan bütün komutlar; ister tüm oturumlar, ister yalnız bu oturum. |
+| **Notlar** | Metin notları ve hedef tarihli yapılacaklar listeleri; tüm oturumlar için ya da bir oturuma bağlı. |
+
+Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 
 ## Neler yapar?
 
@@ -27,6 +44,8 @@ aranabilir ve tek tıkla çalışmaya hazır.
   aranır; ister tüm oturumlar, ister yalnız bu oturum. Kabuk ayar dosyalarına dokunulmaz.
 - **Oturumları saklar.** Her projeye, adını senin verdiğin bir oturum. Oturumu ya da programı kapatsan da sekmeler, düzen, klasörler ve
   geçmiş yerinde kalır. Çalışan programlar saklanmaz.
+- **Not tutar.** Komutlarının yanında metin ve yapılacaklar listeleri; geciken maddeler
+  vurgulanır, sayıları başlık çubuğundaki zilde görünür. [Ayrıntısı aşağıda.](#notlar-metin-ve-yapılacaklar)
 - **Terminalleri döşer.** Satır × sütun düzenini fareyle seç, 1×1'den 3×3'e; sekmeleri
   gözler arasında sürükle.
 - **Klasörü fareyle değiştirir.** Masaüstünün kendi penceresinden klasörü seç, terminal
@@ -70,6 +89,20 @@ Ayrıca:
   sekmeler, düzen ve klasörler yerindedir; kabuklar baştan başlar.
 - Komut çalışan oturum yeşile döner; işin nerede sürdüğünü görürsün.
 - Her oturumun, ortak geçmişin yanında kendi komut geçmişi de vardır.
+
+### Notlar: metin ve yapılacaklar
+
+![Notlar sekmesi: bir metin notu ve geciken maddesi olan bir yapılacaklar listesi](docs/screenshots/notes-tr.png)
+
+- Sağ panelde iki sekme var: *Komutlar* ve *Notlar*. Sekmedeki sayı, kaç notun olduğunu gösterir.
+- **Metin notu** serbest metindir. **Yapılacaklar listesi** işaretlenen maddelerden oluşur; her
+  maddenin isteğe bağlı, kendi hedef tarihi vardır.
+- Tarihi geçen, bitmemiş maddeler kırmızı görünür ve listeleri üste çıkar. Hedefi bugün olan
+  madde henüz gecikmiş sayılmaz.
+- Başlık çubuğundaki zil geciken maddeleri sayar; tıklayınca yalnız onlar listelenir.
+- İstersen notu bir oturuma bağla, *Bu oturum* ile yalnız onun notlarını gör. Oturumu silersen
+  not kalır.
+- Arama başlıklara, metne ve maddelere bakar. Silinen not *Geri al* ile döner.
 
 ### Düzen: satır × sütun
 
@@ -215,14 +248,14 @@ değişkenini kullan. Geçmişte hassas metin olabileceğinden klasörü yalnız
 
 Ayarlar'daki *Komutlar ve veriler* satırından:
 
-- **Yedekle → Her şey:** komutlar, oturumlar, geçmiş ve ayarlar. Hassas metin içerebilir,
+- **Yedekle → Her şey:** komutlar, oturumlar, notlar, geçmiş ve ayarlar. Hassas metin içerebilir,
   paylaşma.
 - **Yedekle → Yalnız komutlar:** kartlar, kalıplar, kendi tanımların ve kategorilerin. Oturumlar,
-  geçmiş ve son komutlar yazılmaz, bu yüzden paylaşabilirsin. Önce kendi eklediğin komutlarda
+  notlar, geçmiş ve son komutlar yazılmaz, bu yüzden paylaşabilirsin. Önce kendi eklediğin komutlarda
   sunucu adı ya da parola olmadığına bak.
 - **Geri yükle…** iki yol sunar. *Komutları ekle* yalnız sende olmayanları ekler, başka bir şeye
   dokunmaz. *Yedektekiyle değiştir* verilerinin yerine yedektekileri koyar: yalnız komutları
-  içeren yedekte oturumların ve geçmişin kalır, tam yedekte her şey değişir ve program yeniden
+  içeren yedekte oturumların, notların ve geçmişin kalır, tam yedekte her şey değişir ve program yeniden
   başlar.
 
 Değiştirmeden önce şu anki verilerin, veritabanının yanına

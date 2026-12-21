@@ -15,6 +15,9 @@ mod instance;
 mod layout;
 mod library;
 mod man_import;
+mod note_form;
+mod notes;
+mod notes_panel;
 mod panel;
 mod seed;
 mod settings;
@@ -44,6 +47,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 icon_assets!(
     ExtraIcons,
     [
+        Bell,
         BookmarkPlus,
         ClipboardPaste,
         Columns2,
@@ -54,6 +58,8 @@ icon_assets!(
         GripVertical,
         Import,
         LayoutGrid,
+        ListTodo,
+        StickyNote,
         Pencil,
         Power,
         Rows2,

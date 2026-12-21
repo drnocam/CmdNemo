@@ -19,6 +19,7 @@ use crate::db::{
     SessionRow, Snapshot, Store, TerminalRow,
 };
 use crate::i18n::tr;
+use crate::notes::{self, Note};
 
 pub struct Library {
     store: Store,
@@ -26,6 +27,9 @@ pub struct Library {
     settings: HashMap<String, String>,
     specs: Vec<CommandSpec>,
     category_names: Vec<String>,
+    notes: Vec<Note>,
+    /// Bu süreçte verilen son not kimliği; kimlikler yeniden kullanılmaz.
+    next_note: i64,
 }
 
 pub fn now() -> i64 {
@@ -42,6 +46,8 @@ impl Library {
             settings: snapshot.settings.into_iter().collect(),
             specs: with_builtins(snapshot.specs),
             category_names: snapshot.category_names,
+            next_note: next_note_id(&snapshot.notes),
+            notes: snapshot.notes,
         }
     }
 
@@ -70,6 +76,8 @@ impl Library {
         self.categories = snapshot.categories;
         self.category_names = snapshot.category_names;
         self.specs = with_builtins(snapshot.specs);
+        self.next_note = self.next_note.max(next_note_id(&snapshot.notes));
+        self.notes = snapshot.notes;
         cx.notify();
     }
 
@@ -158,6 +166,54 @@ impl Library {
     pub fn put_state(&mut self, card_id: i64, state: &State) {
         let json = serde_json::to_string(state).unwrap_or_default();
         self.store.send(Op::PutState(card_id, json));
+    }
+
+    // ---- Notlar ----
+
+    /// Notlar, son düzenlemeye göre sıralı değildir; sıralamayı arayüz yapar.
+    pub fn notes(&self) -> &[Note] {
+        &self.notes
+    }
+
+    /// Bugün geçmiş tüm yapılacak maddelerin sayısı.
+    pub fn overdue_count(&self) -> usize {
+        let today = notes::today();
+        self.notes.iter().map(|note| note.overdue(today)).sum()
+    }
+
+    /// Notu ekler (kimliği 0) ya da aynı kimlikli olanın yerine koyar. Kimliği döner.
+    pub fn save_note(&mut self, mut note: Note, cx: &mut Context<Self>) -> i64 {
+        if note.id == 0 {
+            note.id = self.next_note;
+            self.next_note += 1;
+        }
+        let id = note.id;
+        match self.notes.iter_mut().find(|slot| slot.id == id) {
+            Some(slot) => *slot = note.clone(),
+            None => self.notes.push(note.clone()),
+        }
+        self.store.send(Op::PutNote(note));
+        cx.notify();
+        id
+    }
+
+    /// Silinen notu döner; geri almak için [`Self::save_note`] ile aynı kimlikle konur.
+    pub fn delete_note(&mut self, id: i64, cx: &mut Context<Self>) -> Option<Note> {
+        let index = self.notes.iter().position(|note| note.id == id)?;
+        let note = self.notes.remove(index);
+        self.store.send(Op::DeleteNote(id));
+        cx.notify();
+        Some(note)
+    }
+
+    /// Silinen oturumun notları bağlantısız kalır; veritabanı tarafı oturum silinince yapılır.
+    pub fn unlink_notes(&mut self, session: i64, cx: &mut Context<Self>) {
+        for note in &mut self.notes {
+            if note.session == Some(session) {
+                note.session = None;
+            }
+        }
+        cx.notify();
     }
 
     // ---- Parametrik tanımlar ve kategoriler ----
@@ -346,6 +402,11 @@ impl Library {
     pub fn flush(&mut self) {
         self.store.flush();
     }
+}
+
+/// Verilen notların en büyük kimliğinden sonraki kimlik.
+fn next_note_id(notes: &[Note]) -> i64 {
+    notes.iter().map(|note| note.id).max().unwrap_or(0) + 1
 }
 
 /// Yerleşik tanımlar; veritabanındaki aynı kimlikli tanım onların yerine geçer.

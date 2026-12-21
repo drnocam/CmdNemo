@@ -16,6 +16,7 @@ use crate::{
     cards::{CardDetail, CardRun, Template},
     db::{HistoryEntry, SavedCommand, SessionRow, TerminalRow},
     i18n::tr,
+    notes::Note,
 };
 
 const FORMAT: &str = "cmdnemo-backup";
@@ -86,6 +87,9 @@ pub struct Personal {
     pub history: Vec<HistoryEntry>,
     /// Oturum kimliği ve o oturumun geçmiş kaydı.
     pub session_history: Vec<(i64, HistoryEntry)>,
+    /// Yoksa (eski sürüm yedeği) mevcut notlara dokunulmaz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<Note>>,
 }
 
 fn is_plain(source: &Source) -> bool {

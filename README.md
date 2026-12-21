@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon/256.png" width="112" alt="CmdNemo icon">
   <h1>CmdNemo</h1>
-  <p><strong>The terminal that remembers your commands for you.</strong></p>
+  <p><strong>The terminal that remembers where you left off: commands, sessions, folders and notes.</strong></p>
   <p>English · <a href="README.tr.md">Türkçe</a></p>
 </div>
 
@@ -9,7 +9,24 @@
 
 You looked up that `docker` command last month, and now you are looking it up again.
 CmdNemo is a Linux desktop terminal that keeps it next to your console: described, tagged,
-searchable, one click away from running.
+searchable, one click away from running. It also keeps the place you were working in: the
+session, its terminals, their folders and what you last ran there.
+
+![40-second demo: running a saved command, building one, splitting the window, reopening a session and ticking an overdue to-do](docs/demo.gif)
+
+[Watch it as a sharper video (MP4, 40 seconds)](docs/demo.mp4)
+
+## What it remembers
+
+| | |
+| --- | --- |
+| **Commands** | Saved with a title, description and tags; each card keeps the last 10 commands you ran or copied from it. |
+| **Sessions** | One per project: its name, tabs and terminal layout. |
+| **Folders and last commands** | The folder each terminal was in and the last command used there. Hover over a tab to see both. The command is only shown, never run again by itself. |
+| **History** | Every command from your zsh and bash terminals here, for all sessions or just the current one. |
+| **Notes** | Text notes and to-do lists with due dates, for every session or tied to one. |
+
+All of it is still there after you close a session or the app.
 
 ## What it does
 
@@ -28,6 +45,8 @@ searchable, one click away from running.
   list, for all sessions or just the current one. Your shell config files are not touched.
 - **Keeps sessions.** One per project, with a name you choose. Tabs, layout, folders and history are still there after you close a
   session or the app. Running programs are not kept.
+- **Takes notes.** Text and to-do lists next to your commands; overdue items are highlighted
+  and counted on the bell in the title bar. [More below.](#notes-text-and-to-do-lists)
 - **Tiles terminals.** Pick rows × columns with the mouse, from 1×1 to 3×3, and drag tabs
   between tiles.
 - **Changes folders with the mouse.** Choose a folder in your desktop's own dialog and the
@@ -71,6 +90,21 @@ There is more:
   its tabs, layout and folders are back, with fresh shells.
 - Sessions with a running command turn green, so you can see where work is going on.
 - Each session also has its own command history, next to the shared one.
+
+### Notes: text and to-do lists
+
+![Notes tab with a text note and a to-do list that has an overdue item](docs/screenshots/notes-en.png)
+
+- The right panel has two tabs, *Commands* and *Notes*; the number on the tab is how many
+  notes you have.
+- A **text note** is free text. A **to-do list** has items to tick off, each with its own
+  optional due date.
+- Unfinished items past their due date turn red and their list moves to the top. An item due
+  today is not overdue yet.
+- The bell in the title bar counts the overdue items; click it to see only those.
+- Tie a note to a session if you like, and use *This session* to see only its notes. Deleting
+  the session keeps the note.
+- Search covers titles, text and to-do items. A deleted note can be brought back with *Undo*.
 
 ### Layout: rows × columns
 
@@ -215,14 +249,14 @@ another file. History can contain sensitive text, so the folder is readable only
 
 In Settings, next to *Commands and data*:
 
-- **Back up → Everything:** commands, sessions, history and settings. It can contain sensitive
+- **Back up → Everything:** commands, sessions, notes, history and settings. It can contain sensitive
   text; keep it to yourself.
 - **Back up → Commands only:** cards, templates, your definitions and categories. Sessions,
-  history and recent commands are left out, so you can share it. Check first that your own
+  notes, history and recent commands are left out, so you can share it. Check first that your own
   commands hold no server name or password.
 - **Restore…** offers two ways. *Add commands* adds only what you don't have and changes nothing
   else. *Replace with backup* puts the backup in place of your data: a commands-only backup keeps
-  your sessions and history, a full one replaces everything and restarts the application.
+  your sessions, notes and history, a full one replaces everything and restarts the application.
 
 Before replacing, your current data is saved next to the database as
 `cmdnemo-before-restore-<date>.json`; restore that file to undo it. Backups are plain JSON.
