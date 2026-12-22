@@ -20,13 +20,14 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
+use jiff::civil::Date;
 
 use crate::{
     db::{ARCHIVE_PAGE, ArchivePage},
     i18n::{Language, tr},
     library::{Library, ago, now},
-    note_form, note_view,
-    notes::{self, Note, NoteKind},
+    note_form,
+    notes::{self, Note, NoteKind, TodoItem},
 };
 
 /// Kartta görünen en çok metin satırı ve madde.
@@ -230,20 +231,8 @@ impl NotesPanel {
         );
     }
 
-    /// Notun tamamını okuma penceresinde açar.
+    /// Notu okumak ve düzenlemek için büyük pencerede açar.
     fn open(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(note) = self.find(id, cx) {
-            note_view::open(
-                self.library.clone(),
-                note,
-                self.sessions.clone(),
-                window,
-                cx,
-            );
-        }
-    }
-
-    fn edit(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
         let note = self.find(id, cx);
         if let Some(note) = note {
             note_form::open(
@@ -466,14 +455,6 @@ impl NotesPanel {
                 el.children(self.render_moves(notes, ix, cx))
             })
             .child(
-                Button::new(SharedString::from(format!("note-edit-{id}")))
-                    .icon(Lucide::Pencil)
-                    .ghost()
-                    .xsmall()
-                    .tooltip(tr!("note.edit"))
-                    .on_click(cx.listener(move |this, _, window, cx| this.edit(id, window, cx))),
-            )
-            .child(
                 Button::new(SharedString::from(format!("note-archive-{id}")))
                     .icon(if archived {
                         Lucide::ArchiveRestore
@@ -502,7 +483,7 @@ impl NotesPanel {
                     .on_click(cx.listener(move |this, _, window, cx| this.delete(id, window, cx))),
             );
 
-        // Uzun not kartı uzatmaz; tamamı okuma penceresindedir.
+        // Uzun not kartı uzatmaz; tamamı not penceresindedir.
         let (body, hidden) = match note.kind {
             NoteKind::Text => {
                 let (lines, hidden) = note.preview_lines(CARD_LINES);
@@ -536,7 +517,7 @@ impl NotesPanel {
                                     this.toggle_item(id, ix, cx)
                                 }));
                         let today = (!archived).then_some(today);
-                        note_view::item_row(&note.items[ix], toggle, today, Some(2), cx)
+                        item_row(&note.items[ix], toggle, today, cx)
                     }));
                 let more = (hidden > 0).then(|| tr!("note.more_items", count = hidden));
                 (body, more)
@@ -700,4 +681,43 @@ impl Render for NotesPanel {
             }))
             .children(self.render_pages(cx))
     }
+}
+
+/// Karttaki yapılacaklar listesinin bir satırı. `today` yoksa madde gecikmiş gösterilmez.
+fn item_row(item: &TodoItem, toggle: Checkbox, today: Option<Date>, cx: &App) -> Div {
+    let (danger, muted) = (cx.theme().danger, cx.theme().muted_foreground);
+    let overdue = today.is_some_and(|today| item.is_overdue(today));
+    let due = item.due.map(|due| {
+        let text = due.strftime(tr!("note.date_format").as_ref()).to_string();
+        if overdue {
+            tr!("note.overdue_on", date = text)
+        } else {
+            text.into()
+        }
+    });
+    h_flex()
+        .gap_2()
+        .items_start()
+        // Kutu, metnin ilk satırıyla aynı hizada dursun.
+        .child(div().flex_none().pt(px(3.)).child(toggle))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_sm()
+                .whitespace_normal()
+                .line_clamp(2)
+                .text_ellipsis()
+                .when(item.done, |el| el.line_through().text_color(muted))
+                .when(overdue, |el| el.text_color(danger))
+                .child(item.text.clone()),
+        )
+        .children(due.map(|due| {
+            div()
+                .flex_none()
+                .pt(px(2.))
+                .text_xs()
+                .text_color(if overdue { danger } else { muted })
+                .child(due)
+        }))
 }

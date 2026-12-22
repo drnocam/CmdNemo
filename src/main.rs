@@ -22,7 +22,6 @@ mod layout;
 mod library;
 mod man_import;
 mod note_form;
-mod note_view;
 mod notes;
 mod notes_panel;
 mod panel;

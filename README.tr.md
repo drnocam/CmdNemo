@@ -117,8 +117,9 @@ Ayrıca:
 - İstersen notu bir oturuma bağla, *Bu oturum* ile yalnız onun notlarını gör. Oturumu silersen
   not kalır.
 - Arama başlıklara, metne ve maddelere bakar. Silinen not *Geri al* ile döner.
-- Uzun notların kartta yalnız baş tarafı görünür; tıklayınca tamamı büyük bir pencerede açılır.
-  Orada metin seçilebilir, maddeler işaretlenebilir.
+- Uzun notların kartta yalnız baş tarafı görünür; nota tıklayınca büyük bir pencere açılır.
+  Orada notun tamamını okur, başlığını ve içeriğini düzenleyip *Kaydet*'e basarsın. Esc ya da çarpı
+  kaydetmeden kapatır; madde işaretleri hemen kaydedilir.
 - Yeni not en üste gelir; karttaki oklar notu yukarı ya da aşağı taşır. Geciken maddesi olan
   listeler hep üstte kalır.
 - Karttaki kutu simgesi notu *Arşiv* sekmesine kaldırır. Arşivin kendi araması vardır, notlar

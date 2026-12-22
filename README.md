@@ -118,8 +118,9 @@ There is more:
 - Tie a note to a session if you like, and use *This session* to see only its notes. Deleting
   the session keeps the note.
 - Search covers titles, text and to-do items. A deleted note can be brought back with *Undo*.
-- Cards show only the start of long notes; click one to read it all in a large window, where text can
-  be selected and items ticked.
+- Cards show only the start of long notes; click one to open it in a large window, where you
+  can read it all, edit the title and content, and press *Save*. Esc or the close button closes
+  it without saving; ticks are saved right away.
 - New notes go on top; the arrows on a note move it up or down. Lists with overdue items always stay
   above the rest.
 - The box icon on a note moves it to the *Archive* tab. Archived notes have their own search, are
