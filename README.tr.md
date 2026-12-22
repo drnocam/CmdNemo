@@ -12,9 +12,9 @@ konsolun hemen yanında tutan bir Linux masaüstü terminalidir: açıklamalı, 
 aranabilir ve tek tıkla çalışmaya hazır. Çalıştığın yeri de saklar: oturumu, terminallerini,
 klasörlerini ve orada en son ne çalıştırdığını.
 
-![46 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma, geciken işi işaretleme ve notu düzenleme](docs/demo.gif)
+![47 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma, geciken işi işaretleme ve notu düzenleme](docs/demo.gif)
 
-[Daha net video olarak izle (MP4, 46 saniye, İngilizce)](docs/demo.mp4)
+[Daha net video olarak izle (MP4, 47 saniye, İngilizce)](docs/demo.mp4)
 
 ## Neleri hatırlar?
 
@@ -101,7 +101,10 @@ Ayrıca:
 ![Oturum listesi ve sağ tık menüsü](docs/screenshots/sessions-tr.png)
 
 - Oturum, bir işin terminallerini bir arada tutar. **+** ile istediğin kadar aç.
-- Oturumları yukarı aşağı sürükleyerek istediğin sıraya koy.
+- 10 saniyeden uzun süredir komut çalışan oturumlar en üstte, sonra öteki açıklar, en altta kapalılar
+  durur. Her öbeğin içindeki sırayı sürükleyerek sen belirlersin.
+- Listenin üstündeki süzgeç simgesi oturumları adına, terminal adına ya da klasörüne göre süzer;
+  *Açık* yalnız açık oturumları bırakır. Enter ilk oturumu açar, Esc süzgeci kapatır.
 - *Oturumu kapat* (karttaki güç simgesi) terminalleri sonlandırır ama oturum listede kalır. Yeniden açınca
   sekmeler, düzen ve klasörler yerindedir; kabuklar baştan başlar.
 - Komut çalışan oturum yeşile döner; işin nerede sürdüğünü görürsün.

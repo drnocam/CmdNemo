@@ -12,9 +12,9 @@ CmdNemo is a Linux desktop terminal that keeps it next to your console: describe
 searchable, one click away from running. It also keeps the place you were working in: the
 session, its terminals, their folders and what you last ran there.
 
-![46-second demo: running a saved command, building one, splitting the window, reopening a session, ticking an overdue to-do and editing a note](docs/demo.gif)
+![47-second demo: running a saved command, building one, splitting the window, reopening a session, ticking an overdue to-do and editing a note](docs/demo.gif)
 
-[Watch it as a sharper video (MP4, 46 seconds)](docs/demo.mp4)
+[Watch it as a sharper video (MP4, 47 seconds)](docs/demo.mp4)
 
 ## What it remembers
 
@@ -102,7 +102,10 @@ There is more:
 ![Session list with the right-click menu](docs/screenshots/sessions-en.png)
 
 - A session groups the terminals of one job. Create as many as you need with **+**.
-- Drag sessions up or down to put them in your own order.
+- Sessions whose command has been running for over 10 seconds come first, then the other open ones,
+  then the closed ones. Within each group, drag them into your own order.
+- The filter icon above the list narrows it by session name, terminal name or folder; *Open* leaves
+  only the open sessions. Enter opens the first match, Esc closes the filter.
 - *Close session* (the power icon on the card) ends its terminals but keeps the session in the list. Open it again and
   its tabs, layout and folders are back, with fresh shells.
 - Sessions with a running command turn green, so you can see where work is going on.

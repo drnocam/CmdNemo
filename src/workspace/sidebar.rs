@@ -3,9 +3,10 @@
 use gpui_kit::{
     assets::IconName as Lucide,
     component::{
-        ActiveTheme as _, Icon, IconName, Sizable as _,
+        ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
+        input::{Input, InputEvent, InputState},
         menu::{ContextMenuExt as _, PopupMenuItem},
         v_flex,
     },
@@ -16,8 +17,8 @@ use gpui_kit::{
 use crate::i18n::tr;
 
 use super::{
-    NewSession, Target, Workspace,
-    model::Session,
+    CloseFilter, LONG_COMMAND, NewSession, Target, Workspace,
+    model::{Group, Session},
     tiles::{Dragged, drag_label, unseen_dot},
 };
 
@@ -28,6 +29,7 @@ struct DraggedSession {
     label: SharedString,
     /// Listedeki yeri.
     rank: usize,
+    group: Group,
 }
 
 impl Render for DraggedSession {
@@ -36,7 +38,97 @@ impl Render for DraggedSession {
     }
 }
 
+/// Oturum listesinin süzgeci; kapanınca bırakılır, saklanmaz.
+pub(super) struct Filter {
+    input: Entity<InputState>,
+    only_open: bool,
+    _events: Subscription,
+}
+
 impl Workspace {
+    fn toggle_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.filter.is_some() {
+            self.close_filter(window, cx);
+            return;
+        }
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("session.filter")));
+        let events = cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
+            InputEvent::Change => cx.notify(),
+            // Enter listedeki ilk oturumu açar.
+            InputEvent::PressEnter { .. } => {
+                if let Some(id) = this.shown_sessions(cx).first().map(|(_, s)| s.id) {
+                    this.open_session(id, window, cx);
+                }
+            }
+            _ => {}
+        });
+        input.update(cx, |input, cx| input.focus(window, cx));
+        self.filter = Some(Filter {
+            input,
+            only_open: false,
+            _events: events,
+        });
+        cx.notify();
+    }
+
+    fn close_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.filter = None;
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+
+    /// Komut çalışanlar, öteki açıklar, kapalılar; her öbek kullanıcının
+    /// sırasıyla. Sayılar `sessions` içindeki yerlerdir.
+    pub(super) fn ordered_sessions(&self, cx: &App) -> Vec<(usize, &Session)> {
+        let mut all: Vec<_> = self.sessions.iter().enumerate().collect();
+        all.sort_by_key(|(_, session)| session.group(LONG_COMMAND, cx));
+        all
+    }
+
+    /// Süzgece uyan oturumlar ve bütün listedeki sıraları.
+    fn shown_sessions(&self, cx: &App) -> Vec<(usize, &Session)> {
+        let mut all = self.ordered_sessions(cx);
+        let Some(filter) = &self.filter else {
+            return all;
+        };
+        let query = filter.input.read(cx).value();
+        all.retain(|(_, session)| {
+            (session.open || !filter.only_open) && session.matches(&query, cx)
+        });
+        all
+    }
+
+    fn render_filter(&self, filter: &Filter, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .key_context("SessionFilter")
+            .on_action(
+                cx.listener(|this, _: &CloseFilter, window, cx| this.close_filter(window, cx)),
+            )
+            .px_2()
+            .pb_2()
+            .gap_1()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&filter.input).small().cleanable(true)),
+            )
+            .child(
+                Button::new("filter-open")
+                    .outline()
+                    .small()
+                    .selected(filter.only_open)
+                    .label(tr!("session.only_open"))
+                    .tooltip(tr!("session.only_open_hint"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(filter) = &mut this.filter {
+                            filter.only_open = !filter.only_open;
+                            cx.notify();
+                        }
+                    })),
+            )
+    }
+
     fn render_session(&self, rank: usize, session: &Session, cx: &mut Context<Self>) -> AnyElement {
         let id = session.id;
         let theme = cx.theme();
@@ -72,10 +164,12 @@ impl Workspace {
         let this = cx.entity();
         let open = session.open;
         let drop_color = theme.primary;
+        let group = session.group(LONG_COMMAND, cx);
         let dragged = DraggedSession {
             id,
             label: session.name.clone().into(),
             rank,
+            group,
         };
 
         v_flex()
@@ -137,10 +231,11 @@ impl Workspace {
                     }),
             )
             .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            // Sıra her öbeğin içinde değişir; başka öbeğe bırakmanın etkisi olmazdı.
             .can_drop(move |value, _, _| {
                 value
                     .downcast_ref::<DraggedSession>()
-                    .is_none_or(|dragged| dragged.id != id)
+                    .is_none_or(|dragged| dragged.id != id && dragged.group == group)
             })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() == 2 {
@@ -202,11 +297,15 @@ impl Workspace {
 
     pub(super) fn render_left(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let cards: Vec<_> = self
-            .sessions
-            .iter()
-            .enumerate()
+            .shown_sessions(cx)
+            .into_iter()
             .map(|(rank, session)| self.render_session(rank, session, cx))
             .collect();
+        let nothing = cards.is_empty() && !self.sessions.is_empty();
+        let filter = self
+            .filter
+            .as_ref()
+            .map(|filter| self.render_filter(filter, cx).into_any_element());
         v_flex()
             .size_full()
             .bg(cx.theme().sidebar)
@@ -223,16 +322,42 @@ impl Workspace {
                             .child(tr!("session.heading")),
                     )
                     .child(
-                        Button::new("new-session")
-                            .icon(IconName::Plus)
-                            .ghost()
-                            .small()
-                            .tooltip(tr!("session.new_hint"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.new_session(&NewSession, window, cx)
-                            })),
+                        h_flex()
+                            .gap_1()
+                            .child(
+                                Button::new("filter-sessions")
+                                    .icon(Lucide::ListFilter)
+                                    .ghost()
+                                    .small()
+                                    .selected(self.filter.is_some())
+                                    .tooltip(tr!("session.filter_hint"))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_filter(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("new-session")
+                                    .icon(IconName::Plus)
+                                    .ghost()
+                                    .small()
+                                    .tooltip(tr!("session.new_hint"))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.new_session(&NewSession, window, cx)
+                                    })),
+                            ),
                     ),
             )
+            .children(filter)
+            .when(nothing, |el| {
+                el.child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(tr!("session.filter_none")),
+                )
+            })
             .child(
                 v_flex()
                     .id("sessions")

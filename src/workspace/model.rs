@@ -1,12 +1,16 @@
 //! Oturum ve terminallerin bellekteki hâli. Terminalin kabuğu yalnız bir göze
 //! yerleşip çizildiğinde başlar; başlamamış terminal sadece bir kayıttır.
 
-use std::{path::PathBuf, time::Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use gpui_kit::{component::resizable::ResizableState, *};
 
 use crate::{
     db::{SessionRow, TerminalRow},
+    fuzzy,
     layout::Layout,
     terminal::TerminalView,
 };
@@ -92,6 +96,27 @@ pub struct Session {
     pub layout: Layout,
     pub terminals: Vec<Terminal>,
     pub dividers: Dividers,
+}
+
+/// Oturum listesindeki öbek; küçük olan üstte durur.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    /// Bir süredir komut çalışıyor.
+    Busy,
+    Open,
+    Closed,
+}
+
+impl Group {
+    /// `busiest`: en uzun süredir çalışan komutun süresi. Kısa komutlarda
+    /// kart yer değiştirmesin diye `long` süresi beklenir.
+    fn new(open: bool, busiest: Option<Duration>, long: Duration) -> Self {
+        match busiest {
+            _ if !open => Self::Closed,
+            Some(time) if time >= long => Self::Busy,
+            _ => Self::Open,
+        }
+    }
 }
 
 /// Sekme çubuğundaki bir sekme.
@@ -237,6 +262,33 @@ impl Session {
     }
 }
 
+impl Session {
+    pub fn group(&self, long: Duration, cx: &App) -> Group {
+        let live = self.terminals.iter().filter_map(|t| t.live.as_ref());
+        let busiest = live.filter_map(|l| l.view.read(cx).running_for()).max();
+        Group::new(self.open, busiest, long)
+    }
+
+    /// Sorgunun her kelimesi oturumun adında, terminallerinden birinin adında
+    /// ya da klasöründe geçiyor mu?
+    pub fn matches(&self, query: &str, cx: &App) -> bool {
+        let mut text = fuzzy::fold(&self.name);
+        for terminal in &self.terminals {
+            for part in [terminal.label(cx), folder_name(&terminal.cwd)] {
+                text.push('\n');
+                text.push_str(&fuzzy::fold(&part));
+            }
+        }
+        contains_words(&text, query)
+    }
+}
+
+/// `text` önceden [`fuzzy::fold`] ile sadeleştirilmiş olmalı.
+fn contains_words(text: &str, query: &str) -> bool {
+    let query = fuzzy::fold(query);
+    query.split_whitespace().all(|word| text.contains(word))
+}
+
 /// Oturumu `to` oturumunun yerine taşır, aradakiler kayar. Sıra numaraları
 /// yerlerinde kalır; eşit olanlar ayrıştırılır.
 pub fn move_session(sessions: &mut Vec<Session>, from: i64, to: i64) -> bool {
@@ -308,10 +360,12 @@ pub fn short_path(path: &std::path::Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::{
-        Layout, Session, SessionRow,
+        Group, Layout, Session, SessionRow,
         TabKey::{Split, Terminal as One},
-        TerminalRow, load, move_session,
+        TerminalRow, contains_words, load, move_session,
     };
 
     fn session(layout: &str, ids: &[i64]) -> Session {
@@ -346,6 +400,31 @@ mod tests {
         assert_eq!(s.shown_order(), [2, 3, 1, 4]);
         s.layout.set_grid(1, 1);
         assert_eq!(s.tabs(), [One(1), One(2), One(3), One(4)]);
+    }
+
+    #[test]
+    fn long_commands_come_first() {
+        let group = |open, seconds: Option<u64>| {
+            Group::new(
+                open,
+                seconds.map(Duration::from_secs),
+                Duration::from_secs(10),
+            )
+        };
+        assert_eq!(group(true, Some(10)), Group::Busy);
+        assert_eq!(group(true, Some(9)), Group::Open);
+        assert_eq!(group(true, None), Group::Open);
+        assert_eq!(group(false, None), Group::Closed);
+        assert!(Group::Busy < Group::Open && Group::Open < Group::Closed);
+    }
+
+    #[test]
+    fn filter_needs_every_word() {
+        let text = crate::fuzzy::fold("API Sunucusu\nweb");
+        for query in ["", "  ", "sunucu", "SUNUCU", "web api"] {
+            assert!(contains_words(&text, query), "{query}");
+        }
+        assert!(!contains_words(&text, "api belge"));
     }
 
     #[test]

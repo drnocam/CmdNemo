@@ -76,6 +76,7 @@ icon_assets!(
         Inbox,
         KeyRound,
         LayoutGrid,
+        ListFilter,
         ListTodo,
         Lock,
         Paperclip,

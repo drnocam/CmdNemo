@@ -316,6 +316,11 @@ impl TerminalView {
         }
     }
 
+    /// Şu anki komut ne kadardır çalışıyor?
+    pub fn running_for(&self) -> Option<Duration> {
+        self.running.as_ref().map(|_| self.started.elapsed())
+    }
+
     /// Çalışan programın başlığının başındaki durum işareti. Claude gibi
     /// ajanlar çalışırken ve beklerken bunu değiştirir.
     pub fn title_mark(&self) -> Option<char> {

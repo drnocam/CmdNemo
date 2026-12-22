@@ -62,6 +62,7 @@ actions!(
         PreviousTerminal,
         ToggleSessions,
         ToggleCommands,
+        CloseFilter,
         ZoomIn,
         ZoomOut,
         ZoomReset
@@ -80,13 +81,16 @@ const RIGHT_WIDTH: f32 = 340.;
 const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
 const IDLE_CHECK: Duration = Duration::from_secs(60);
 /// Kabuk istemi yazdıktan sonra satır düzenleyicisinin hazır olması için.
-/// Bundan uzun süren komut, pencere arkadayken bitince masaüstünde bildirilir.
+/// Bundan uzun süren komut, pencere arkadayken bitince masaüstünde bildirilir;
+/// sürerken oturumunu listenin başına geçirir.
 const LONG_COMMAND: Duration = Duration::from_secs(10);
 const SHELL_READY: Duration = Duration::from_millis(150);
 
 pub fn init(cx: &mut App) {
     let context = Some(CONTEXT);
     cx.bind_keys([
+        KeyBinding::new("escape", CloseFilter, Some("SessionFilter")),
+        KeyBinding::new("escape", CloseFilter, Some("SessionFilter > Input")),
         KeyBinding::new("ctrl-shift-o", NewSession, context),
         KeyBinding::new("ctrl-shift-pagedown", NextSession, context),
         KeyBinding::new("ctrl-shift-pageup", PreviousSession, context),
@@ -145,6 +149,8 @@ pub struct Workspace {
     focus_when_started: Option<i64>,
     /// Düzen seçicide farenin üzerinde olduğu (satır, sütun).
     grid_hover: Option<(usize, usize)>,
+    /// Açıksa oturum listesi süzülür.
+    filter: Option<sidebar::Filter>,
     /// Sekme çubuğunun kaydırması ve en son görünür kılınan (oturum, sekme).
     tabs_scroll: ScrollHandle,
     revealed_tab: Option<(i64, TabKey)>,
@@ -233,6 +239,7 @@ impl Workspace {
             next_run: 1,
             focus_when_started: None,
             grid_hover: None,
+            filter: None,
             tabs_scroll: ScrollHandle::new(),
             revealed_tab: None,
             quit_asked: false,
@@ -402,6 +409,8 @@ impl Workspace {
     }
 
     fn new_session(&mut self, _: &NewSession, window: &mut Window, cx: &mut Context<Self>) {
+        // Yeni oturum süzgece uymayıp gizli kalmasın.
+        self.filter = None;
         let cwd = self.active_terminal().map_or_else(home, |t| t.cwd.clone());
         let id = 1 + self.sessions.iter().map(|s| s.id).max().unwrap_or(0);
         let position = 1 + self.sessions.iter().map(|s| s.position).max().unwrap_or(0);
@@ -437,10 +446,10 @@ impl Workspace {
     fn cycle_session(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         // Yalnız açık oturumlar: kapalı olanı açmak kullanıcının kararıdır.
         let open: Vec<i64> = self
-            .sessions
-            .iter()
-            .filter(|s| s.open)
-            .map(|s| s.id)
+            .ordered_sessions(cx)
+            .into_iter()
+            .filter(|(_, s)| s.open)
+            .map(|(_, s)| s.id)
             .collect();
         if let Some(id) = neighbour(&open, self.selected, forward) {
             self.open_session(id, window, cx);
@@ -682,7 +691,15 @@ impl Workspace {
                 }
                 cx.notify();
             }
-            TerminalEvent::CommandRun(command) => self.record(id, command, cx),
+            TerminalEvent::CommandRun(command) => {
+                self.record(id, command, cx);
+                // Komut uzarsa oturumu listenin başına geçer.
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(LONG_COMMAND).await;
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                })
+                .detach();
+            }
             TerminalEvent::CommandFinished { command, took } => {
                 self.on_finished(id, command, *took, window, cx)
             }
