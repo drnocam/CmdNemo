@@ -3,6 +3,8 @@
 mod keys;
 mod paint;
 mod palette;
+mod path;
+mod remote;
 mod search;
 mod session;
 mod view;

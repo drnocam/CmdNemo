@@ -495,7 +495,7 @@ impl Workspace {
                     .icon(IconName::Search)
                     .ghost()
                     .small()
-                    .tooltip(tr!("terminal.search_hint"))
+                    .tooltip(tr!("terminal.search_tile_hint"))
                     .on_click(cx.listener(|this, _, window, cx| this.search_active(window, cx))),
             )
             .child(self.render_grid_picker(session, cx))

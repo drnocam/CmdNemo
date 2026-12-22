@@ -15,7 +15,7 @@ use gpui_kit::{
     fill, outline, point, px, size,
 };
 
-use super::{palette::Palette, session::Listener};
+use super::{palette::Palette, path::link_cells, session::Listener};
 use crate::template;
 
 /// Bir karenin çizilmeye hazır hali.
@@ -38,6 +38,8 @@ pub struct Metrics<'a> {
     pub spans: &'a [Span],
     /// Aramada bulunanlar; `true` olan seçilidir.
     pub found: &'a [(Span, bool)],
+    /// Ctrl basılıyken imlecin altındaki, tıklanınca açılacak metin.
+    pub links: &'a [Span],
 }
 
 /// Aynı biçimde çizilen ardışık ASCII hücreler tek parça halinde
@@ -63,6 +65,7 @@ pub fn layout(
         focused,
         spans,
         found,
+        links,
     } = *metrics;
     let content = term.renderable_content();
     let offset = content.display_offset;
@@ -254,6 +257,14 @@ pub fn layout(
         let opacity = if *current { 0.55 } else { 0.25 };
         frame.quads.push(fill(bounds, highlight.opacity(opacity)));
     }
+    let foreground = palette.resolve(Color::Named(NamedColor::Foreground), content.colors);
+    for span in links {
+        let mut from = at(span.row, span.start);
+        from.y += cell.height - px(2.);
+        let width = cell.width * (span.end - span.start) as f32;
+        let line = Bounds::new(from, size(width, px(1.)));
+        frame.quads.push(fill(line, foreground));
+    }
     for span in spans {
         let at_row = at(span.row, span.start);
         let width = cell.width * (span.end - span.start) as f32;
@@ -426,16 +437,20 @@ fn box_glyph(
 }
 
 /// Verilen hücredeki bağlantı: OSC 8 bağlantısı ya da satırda görünen adres.
-pub fn url_at(term: &Term<Listener>, at: GridPoint) -> Option<String> {
+/// Adresle birlikte yazılı olduğu hücreler döner.
+pub fn url_at(term: &Term<Listener>, at: GridPoint) -> Option<(String, Vec<GridPoint>)> {
     let row = &term.grid()[at.line];
     if let Some(link) = row[at.column].hyperlink() {
-        return Some(link.uri().to_string());
+        return Some((link.uri().to_string(), link_cells(term, at)));
     }
     let chars: Vec<char> = (0..term.columns()).map(|ix| row[Column(ix)].c).collect();
-    url_in(&chars, at.column.0)
+    let range = url_in(&chars, at.column.0)?;
+    let url = chars[range.clone()].iter().collect();
+    let cells = range.map(|column| GridPoint::new(at.line, Column(column)));
+    Some((url, cells.collect()))
 }
 
-fn url_in(chars: &[char], at: usize) -> Option<String> {
+fn url_in(chars: &[char], at: usize) -> Option<Range<usize>> {
     let inside = |c: &char| !c.is_whitespace() && !matches!(c, '"' | '\'' | '<' | '>' | '`' | '│');
     if !inside(chars.get(at)?) {
         return None;
@@ -447,10 +462,9 @@ fn url_in(chars: &[char], at: usize) -> Option<String> {
     let word: String = chars[start..].iter().take_while(|c| inside(c)).collect();
     let begin = word.find("https://").or_else(|| word.find("http://"))?;
     let url = word[begin..].trim_end_matches(['.', ',', ';', ':', ')', ']', '}', '!', '?']);
-    let clicked = word.char_indices().nth(at - start)?.0;
-    (begin..begin + url.len())
-        .contains(&clicked)
-        .then(|| url.to_string())
+    let first = start + word[..begin].chars().count();
+    let range = first..first + url.chars().count();
+    range.contains(&at).then_some(range)
 }
 
 #[cfg(test)]
@@ -460,7 +474,7 @@ mod tests {
     #[test]
     fn finds_the_url_under_the_pointer() {
         let chars: Vec<char> = "bkz (https://a.b/c?d=1). son".chars().collect();
-        assert_eq!(url_in(&chars, 10).as_deref(), Some("https://a.b/c?d=1"));
+        assert_eq!(url_in(&chars, 10), Some(5..22));
         assert_eq!(url_in(&chars, 1), None);
         assert_eq!(url_in(&chars, 23), None);
         assert_eq!(url_in(&chars, 99), None);

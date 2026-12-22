@@ -94,6 +94,11 @@ pub fn keystroke_bytes(keystroke: &Keystroke, mode: TermMode) -> Option<Vec<u8>>
     let (Some(c), None) = (chars.next(), chars.next()) else {
         return None;
     };
+    // Kabuk bunları Ctrl+harften ayıramaz: Ctrl+Shift+D'ye yanlışlıkla basmak
+    // kabuğu kapatırdı.
+    if mods.control && mods.shift && c.is_ascii_alphabetic() {
+        return None;
+    }
     if mods.control {
         let byte = match c {
             'a'..='z' | 'A'..='Z' => c.to_ascii_uppercase() as u8 - b'@',
@@ -173,6 +178,7 @@ mod tests {
     fn encodes_special_keys() {
         let none = TermMode::empty();
         assert_eq!(bytes("ctrl-c", none).unwrap(), "\x03");
+        assert_eq!(bytes("ctrl-shift-d", none), None);
         assert_eq!(bytes("up", none).unwrap(), "\x1b[A");
         assert_eq!(bytes("up", TermMode::APP_CURSOR).unwrap(), "\x1bOA");
         assert_eq!(bytes("ctrl-right", none).unwrap(), "\x1b[1;5C");

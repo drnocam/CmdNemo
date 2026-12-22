@@ -51,6 +51,8 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 - **Çıktıda arar.** Terminallerin üstündeki büyüteç, yukarı kaymış satırlar dahil bulunduğun
   terminalde arar. Başlık çubuğundaki ise açık oturumların bütün terminallerinde arar; bir
   satırı seçince oraya gidersin.
+- **Çıktıdaki dosyaları açar.** Resim yoluna Ctrl+tıkla, resim uygulama içinde açılsın; herhangi
+  bir dosyaya Ctrl+Shift+tıkla, klasörü dosya yöneticisinde açılsın.
 - **Bitince haber verir.** Sen başka yerdeyken biten komutun sekmesinde ve oturumunda bir nokta
   çıkar. Pencere arkadaysa ve komut 10 saniyeden uzun sürdüyse masaüstü bildirimi de gelir;
   tıklayınca o terminale gidersin. Bildirim Ayarlar'dan kapatılabilir.
@@ -239,7 +241,7 @@ kartta 235 açıklamalı komut var.
 
 1. [commands-tr.cnemo](backups/commands-tr.cnemo) dosyasını indir
    ([İngilizcesi](backups/commands-en.cnemo)); ikisi de paketin `backups` klasöründe bulunur.
-2. Ayarlar'ı aç (Ctrl+,), *Komutlar ve veriler* satırında *Geri yükle…* düğmesine basıp dosyayı seç.
+2. Başlık çubuğundaki dişliyle Ayarlar'ı aç, *Komutlar ve veriler* satırında *Geri yükle…* düğmesine basıp dosyayı seç.
 3. *Komutları ekle* de. Yalnız sende olmayanlar eklenir.
 
 Yeni kurulum bu komutlarla, sistemin dilinde zaten gelir. Yedek, onları sildiysen ya da
@@ -268,12 +270,8 @@ ve `rsync` gibi 27 parametrik tanım uygulamayla gelir.
 
 | Kısayol | İşlem |
 | --- | --- |
-| Ctrl+Shift+F | Komut ara |
-| ↑ ↓, Enter, Ctrl+Enter, Esc | Aramada: gez, yapıştır, çalıştır, konsola dön |
-| Ctrl+Shift+G | Terminal çıktısında ara |
-| Ctrl+Shift+H | Açık oturumların hepsinin çıktısında ara |
+| ↑ ↓, Enter, Ctrl+Enter, Esc | Komut aramasında: gez, yapıştır, çalıştır, konsola dön |
 | Enter, Shift+Enter, Esc | Çıktı aramasında: yukarıdaki, aşağıdaki eşleşme, kapat |
-| Ctrl+Shift+N | Yeni komut |
 | Ctrl+Shift+Space | Doldurulacak sonraki alan |
 | Ctrl+Shift+O | Yeni oturum |
 | Ctrl+Shift+PageUp / PageDown | Açık oturumlar arasında geç |
@@ -281,9 +279,19 @@ ve `rsync` gibi 27 parametrik tanım uygulamayla gelir.
 | Ctrl+Tab, Ctrl+Shift+Tab, Alt+1…9 | Terminal değiştir |
 | Ctrl+Shift+B / E | Sol / sağ paneli aç-kapat |
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
-| Ctrl+tık | Bağlantıyı aç |
-| Ctrl+, | Ayarlar |
+| Ctrl+tık | Bağlantıyı ya da resim dosyasını aç |
+| Ctrl+Shift+tık | Dosyanın klasörünü aç |
 | Ctrl + / − / 0 | Yazı boyutu |
+
+Çıktıdaki dosya yolları terminalin şu anki klasörüne göre aranır; boşluklu, tırnaklı ve alt
+satıra sarılmış yollar da tanınır. Ctrl basılıyken tıklanabilir metnin altı çizilir. Terminal SSH ile uzak bir makineye bağlıyken dosya açılmaz,
+bir bildirim çıkar; web adresleri çalışmaya devam eder. Yerel `tmux` içindeki SSH fark edilmez.
+
+Ayarlar, yardım, arama ve yeni komut kısayolla değil, düğmeleriyle açılır. Oturumda tek terminal
+varsa Alt+1…9 içindeki programa gider.
+
+Bu kısayollar ve bütün özellikler, başlık çubuğundaki kitap simgesiyle açılan *Yardım*
+penceresinde de anlatılır.
 
 vim gibi fareyi kullanan programlarda sağ tık menüsü Shift+sağ tık ile açılır.
 

@@ -52,6 +52,8 @@ All of it is still there after you close a session or the app.
 - **Searches the output.** The magnifier above the terminals finds text in the current one,
   including what has scrolled away. The one in the title bar searches every terminal in the
   open sessions; pick a line to go to it.
+- **Opens files from the output.** Ctrl+click an image path to see it inside the application;
+  Ctrl+Shift+click any file to open its folder in the file manager.
 - **Tells you when it's done.** A dot marks the tab and session where a command finished while
   you were elsewhere. If the window is in the background and the command took over 10 seconds,
   you also get a desktop notification; click it to go to that terminal. Can be turned off in Settings.
@@ -239,7 +241,8 @@ You don't have to start from an empty list: use the commands in the ready-made b
 
 1. Download [commands-en.cnemo](backups/commands-en.cnemo)
    ([Turkish](backups/commands-tr.cnemo)); both are also in the `backups` folder of the package.
-2. Open Settings (Ctrl+,) and choose *Restore…* next to *Commands and data*, then pick the file.
+2. Open Settings with the gear in the title bar and choose *Restore…* next to *Commands and data*,
+   then pick the file.
 3. Choose *Add commands*. Only the ones you don't have are added.
 
 A new installation already comes with these commands, in your system's language. The backup is
@@ -268,12 +271,8 @@ definitions come with the app, among them `tar`, `grep`, `find` and `rsync`.
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+Shift+F | Search commands |
-| ↑ ↓, Enter, Ctrl+Enter, Esc | In search: move, paste, run, back to the console |
-| Ctrl+Shift+G | Search the terminal output |
-| Ctrl+Shift+H | Search the output of all open sessions |
+| ↑ ↓, Enter, Ctrl+Enter, Esc | In command search: move, paste, run, back to the console |
 | Enter, Shift+Enter, Esc | In output search: match above, match below, close |
-| Ctrl+Shift+N | New command |
 | Ctrl+Shift+Space | Next field to fill in |
 | Ctrl+Shift+O | New session |
 | Ctrl+Shift+PageUp / PageDown | Switch between open sessions |
@@ -281,9 +280,20 @@ definitions come with the app, among them `tar`, `grep`, `find` and `rsync`.
 | Ctrl+Tab, Ctrl+Shift+Tab, Alt+1…9 | Switch terminal |
 | Ctrl+Shift+B / E | Toggle left / right panel |
 | Ctrl+Shift+C / V | Copy / paste |
-| Ctrl+click | Open link |
-| Ctrl+, | Settings |
+| Ctrl+click | Open a link or an image file |
+| Ctrl+Shift+click | Open the file's folder |
 | Ctrl + / − / 0 | Font size |
+
+File paths in the output are looked up in the terminal's current folder; paths with spaces, in
+quotes or wrapped onto the next line work too. While Ctrl is held, clickable text is underlined.
+While the terminal is connected to a remote machine over SSH, files are not opened and you get a
+notification instead; web addresses still work. SSH inside a local `tmux` is not noticed.
+
+Settings, help, search and new commands open from their buttons, not from shortcuts. When a session
+has a single terminal, Alt+1…9 goes to the program in it.
+
+These shortcuts and all the features are also explained in the *Help* window, behind the book
+icon in the title bar.
 
 In programs that use the mouse, such as vim, open the context menu with Shift+right click.
 

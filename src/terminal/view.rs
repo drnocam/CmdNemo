@@ -19,7 +19,7 @@ use gpui_kit::{
         ActiveTheme as _, IconName, Sizable as _, Theme,
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{self, Input, InputEvent, InputState},
         menu::ContextMenuExt as _,
     },
     prelude::FluentBuilder as _,
@@ -28,7 +28,8 @@ use gpui_kit::{
 
 use super::{
     keys::{keystroke_bytes, mouse_report, paste_bytes},
-    paint::{self, Frame, Metrics},
+    paint::{self, Frame, Metrics, Span},
+    path,
     search::{self, Found, FoundLine, Output, Step},
     session::{GridSize, Session, SessionEvents},
 };
@@ -105,7 +106,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("shift-pageup", ScrollPageUp, Some(CONTEXT)),
         KeyBinding::new("shift-pagedown", ScrollPageDown, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-space", NextField, Some(CONTEXT)),
+        KeyBinding::new("escape", CloseSearch, Some("TerminalSearch")),
         KeyBinding::new("escape", CloseSearch, Some("TerminalSearch > Input")),
+        // Terminal alışkanlığıyla basılan tuşlar metin kutularında da çalışsın.
+        KeyBinding::new("ctrl-shift-c", input::Copy, Some("Input")),
+        KeyBinding::new("ctrl-shift-v", input::Paste, Some("Input")),
     ]);
 }
 
@@ -116,6 +121,10 @@ pub enum TerminalEvent {
     CommandRun(String),
     /// Komut bitti, kabuk yeniden bekliyor.
     CommandFinished { command: String, took: Duration },
+    /// Çıktıdaki bir resim yoluna Ctrl+tıklandı.
+    OpenImage(PathBuf),
+    /// Uzak bağlantıdayken bir dosya açılmak istendi.
+    RemoteFile,
     /// Kabuk kapandı.
     Exited,
 }
@@ -128,6 +137,24 @@ struct Search {
     found: Found,
     recount: Option<Task<()>>,
     _events: Subscription,
+}
+
+/// Çıktıda Ctrl+tıklanabilen şey.
+enum Link {
+    Url(String),
+    Image(PathBuf),
+    /// Klasörü (kendisi klasörse kendisi) açılacak dosya.
+    Folder(PathBuf),
+    /// Uzak makinedeki dosya; açılamaz.
+    Remote,
+}
+
+/// Ctrl basılıyken imlecin durduğu yer.
+struct Hover {
+    /// Görünür hücre ve Shift'in basılı olup olmadığı.
+    at: (GridPoint<usize>, bool),
+    /// Altı çizilecek parçalar; tıklanacak bir şey yoksa boş.
+    spans: Vec<Span>,
 }
 
 pub struct TerminalView {
@@ -154,6 +181,7 @@ pub struct TerminalView {
     /// Fare basıldığı görünür hücre; bırakılınca aynıysa tıklama sayılır.
     press: Option<(usize, usize)>,
     search: Option<Search>,
+    hover: Option<Hover>,
     _tasks: [Task<()>; 2],
 }
 
@@ -215,6 +243,8 @@ impl TerminalView {
                         this.handle_event(event, cx);
                     }
                     this.schedule_recount(cx);
+                    // Altı çizili metin kaymış olabilir.
+                    this.hover = None;
                     cx.notify();
                 });
                 if alive.is_err() {
@@ -273,6 +303,7 @@ impl TerminalView {
             pending: Vec::new(),
             press: None,
             search: None,
+            hover: None,
             _tasks: [terminal_task, shell_task],
         }
     }
@@ -513,6 +544,7 @@ impl TerminalView {
 
     fn scroll_page(&mut self, scroll: Scroll, cx: &mut Context<Self>) {
         self.session.term.lock().scroll_display(scroll);
+        self.hover = None;
         cx.notify();
     }
 
@@ -747,6 +779,80 @@ impl TerminalView {
         true
     }
 
+    /// Hücreye Ctrl+tıklanınca (`reveal`: Shift de basılıyken) açılacak şey ve
+    /// altı çizilecek yeri. `clicked` değilse yalnız gerçekten açılacak olan döner.
+    fn link_at(
+        &self,
+        cell: GridPoint<usize>,
+        reveal: bool,
+        clicked: bool,
+    ) -> Option<(Link, Vec<Span>)> {
+        let term = self.session.term.lock();
+        let at = viewport_to_point(term.grid().display_offset(), cell);
+        let url = paint::url_at(&term, at);
+        // Web adresi dosya yolu olarak aranmaz.
+        let url = match url {
+            Some((url, cells)) if !url.starts_with("file:") => {
+                return Some((Link::Url(url), path::spans(&term, &cells)));
+            }
+            url => url,
+        };
+        let found = path::path_at(&term, at, self.cwd.as_deref());
+        let named =
+            found.is_some() || url.is_some() || clicked && path::names_file(&term, at, !reveal);
+        // Uzaktaki yol burada aranırsa aynı adlı başka bir dosya açılabilir.
+        if named && self.session.is_remote() {
+            let file = url.is_some() || path::names_file(&term, at, !reveal);
+            return (clicked && file).then_some((Link::Remote, Vec::new()));
+        }
+        let (link, cells) = match (found, url) {
+            (Some((path, cells)), _) if reveal => (Link::Folder(path), cells),
+            (Some((path, cells)), _) if path::is_image(&path) => (Link::Image(path), cells),
+            (_, Some((url, cells))) => (Link::Url(url), cells),
+            _ => return None,
+        };
+        Some((link, path::spans(&term, &cells)))
+    }
+
+    /// Hücredekini açar; açılacak bir şey yoksa `false`.
+    fn follow(&mut self, cell: GridPoint<usize>, reveal: bool, cx: &mut Context<Self>) -> bool {
+        let Some((link, _)) = self.link_at(cell, reveal, true) else {
+            return false;
+        };
+        match link {
+            Link::Url(url) => cx.open_url(&url),
+            // Klasörün üst klasörü değil, kendisi açılır.
+            Link::Folder(path) if path.is_dir() => cx.open_with_system(&path),
+            Link::Folder(path) => cx.reveal_path(&path),
+            Link::Image(path) => cx.emit(TerminalEvent::OpenImage(path)),
+            Link::Remote => cx.emit(TerminalEvent::RemoteFile),
+        }
+        true
+    }
+
+    /// Ctrl basılıyken imlecin altındaki bağlantıyı belirler. Disk yalnız hücre
+    /// ya da tuş değişince sorulur.
+    fn update_hover(
+        &mut self,
+        position: Point<Pixels>,
+        mods: Modifiers,
+        inside: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let at = (mods.control && inside && !self.selecting)
+            .then(|| (self.cell_at(position).0, mods.shift));
+        if self.hover.as_ref().map(|hover| hover.at) == at {
+            return;
+        }
+        self.hover = at.map(|(cell, reveal)| Hover {
+            at: (cell, reveal),
+            spans: self
+                .link_at(cell, reveal, false)
+                .map_or_else(Vec::new, |(_, spans)| spans),
+        });
+        cx.notify();
+    }
+
     fn on_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -761,16 +867,11 @@ impl TerminalView {
             _ => return,
         };
         let (cell, side) = self.cell_at(event.position);
-        if event.button == MouseButton::Left && event.modifiers.control {
-            let url = {
-                let term = self.session.term.lock();
-                let at = viewport_to_point(term.grid().display_offset(), cell);
-                paint::url_at(&term, at)
-            };
-            if let Some(url) = url {
-                cx.open_url(&url);
-                return;
-            }
+        if event.button == MouseButton::Left
+            && event.modifiers.control
+            && self.follow(cell, event.modifiers.shift, cx)
+        {
+            return;
         }
         if self.report_mouse(button, true, event.position, event.modifiers) {
             self.reported = Some((button, cell.column.0, cell.line));
@@ -807,6 +908,8 @@ impl TerminalView {
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let inside = self.bounds.contains(&event.position);
+        self.update_hover(event.position, event.modifiers, inside, cx);
         let (cell, side) = self.cell_at(event.position);
         if self.selecting {
             // Düğme pencere dışında bırakılmış olabilir.
@@ -890,6 +993,7 @@ impl TerminalView {
             return;
         }
         self.scroll_rest -= lines as f32;
+        self.hover = None;
         let mode = self.mode();
         let button = if lines > 0 { 64 } else { 65 };
         if !event.modifiers.shift && mode.intersects(TermMode::MOUSE_MODE) {
@@ -942,6 +1046,7 @@ impl TerminalView {
             focused: self.focus.is_focused(window) && window.is_window_active(),
             spans: &spans,
             found: &found,
+            links: self.hover.as_ref().map_or(&[], |hover| &hover.spans),
         };
         let frame = paint::layout(&term, &palette, &metrics, window);
         drop(term);
@@ -986,9 +1091,19 @@ impl Render for TerminalView {
             .relative()
             .size_full()
             .bg(background)
-            .cursor_text()
+            .map(|el| match &self.hover {
+                Some(hover) if !hover.spans.is_empty() => el.cursor_pointer(),
+                _ => el.cursor_text(),
+            })
             .p(PADDING)
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_modifiers_changed(
+                cx.listener(|this, event: &ModifiersChangedEvent, window, cx| {
+                    let position = window.mouse_position();
+                    let inside = this.bounds.contains(&position);
+                    this.update_hover(position, event.modifiers, inside, cx);
+                }),
+            )
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(|this, _: &SendTab, _, cx| this.input(b"\t".to_vec(), cx)))

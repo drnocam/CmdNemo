@@ -195,10 +195,6 @@ impl CommandPanel {
         &self.secrets
     }
 
-    pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
-        self.search.focus_handle(cx).focus(window, cx);
-    }
-
     /// Açık oturumu bildirir. Aynı kimlik ve ad ise hiçbir şey yapılmaz.
     pub fn set_session(&mut self, session: Option<(i64, SharedString)>, cx: &mut Context<Self>) {
         if self.session == session {

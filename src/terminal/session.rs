@@ -1,6 +1,6 @@
 //! Bir PTY ve ona bağlı alacritty terminal durumu.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{fs::File, path::PathBuf, sync::Arc};
 
 use alacritty_terminal::{
     event::{Event, EventListener, WindowSize},
@@ -12,6 +12,7 @@ use alacritty_terminal::{
 };
 use anyhow::{Context as _, Result};
 
+use super::remote;
 use crate::i18n::tr;
 use crate::shell::{self, Hook, Integration, ShellEvent};
 
@@ -75,6 +76,8 @@ pub struct Session {
     pub size: GridSize,
     pty: EventLoopSender,
     hook: Option<Hook>,
+    /// Ön plandaki programı sormak için; okunup yazılmaz.
+    master: Option<File>,
 }
 
 pub struct SessionEvents {
@@ -95,6 +98,8 @@ impl Session {
         let pty = tty::new(&options, size.into(), id)
             .with_context(|| tr!("error.shell", shell = shell))?;
 
+        let master = pty.file().try_clone().ok();
+
         let (tx, rx) = async_channel::unbounded();
         let listener = Listener(tx);
         let config = Config {
@@ -112,6 +117,7 @@ impl Session {
                 size,
                 pty,
                 hook,
+                master,
             },
             SessionEvents {
                 terminal: rx,
@@ -123,6 +129,11 @@ impl Session {
     /// Kabuk çalıştırılan komutları kendisi mi bildiriyor?
     pub fn reports_commands(&self) -> bool {
         self.hook.is_some()
+    }
+
+    /// Ön planda SSH gibi bir uzak bağlantı mı var?
+    pub fn is_remote(&self) -> bool {
+        self.master.as_ref().is_some_and(remote::is_remote)
     }
 
     pub fn write(&self, bytes: Vec<u8>) {

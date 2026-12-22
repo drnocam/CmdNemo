@@ -32,7 +32,9 @@ use crate::{
     about,
     ai_panel::{AiEvent, AiPanel, Around},
     db::{SessionRow, TerminalRow},
+    help,
     i18n::tr,
+    image_view,
     layout::Layout,
     library::Library,
     notes,
@@ -60,10 +62,6 @@ actions!(
         PreviousTerminal,
         ToggleSessions,
         ToggleCommands,
-        SearchCommands,
-        SearchSessions,
-        NewCommand,
-        OpenSettings,
         ZoomIn,
         ZoomOut,
         ZoomReset
@@ -98,11 +96,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PreviousTerminal, context),
         KeyBinding::new("ctrl-shift-b", ToggleSessions, context),
         KeyBinding::new("ctrl-shift-e", ToggleCommands, context),
-        KeyBinding::new("ctrl-shift-f", SearchCommands, context),
-        KeyBinding::new("ctrl-shift-g", SearchOutput, context),
-        KeyBinding::new("ctrl-shift-h", SearchSessions, context),
-        KeyBinding::new("ctrl-shift-n", NewCommand, context),
-        KeyBinding::new("ctrl-,", OpenSettings, context),
         KeyBinding::new("ctrl-=", ZoomIn, context),
         KeyBinding::new("ctrl-+", ZoomIn, context),
         KeyBinding::new("ctrl--", ZoomOut, context),
@@ -667,6 +660,13 @@ impl Workspace {
             TerminalEvent::CommandFinished { command, took } => {
                 self.on_finished(id, command, *took, window, cx)
             }
+            TerminalEvent::RemoteFile => window.push_notification(
+                Notification::warning(tr!("image.remote"))
+                    .title(tr!("image.remote_title"))
+                    .id::<RemoteFile>(),
+                cx,
+            ),
+            TerminalEvent::OpenImage(path) => image_view::open(path.clone(), window, cx),
             TerminalEvent::Exited => self.remove_terminal(id, window, cx),
         }
     }
@@ -1285,15 +1285,6 @@ impl Workspace {
         cx.notify();
     }
 
-    fn search(&mut self, _: &SearchCommands, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.show_right {
-            self.toggle_right(window, cx);
-        }
-        self.right_tab = RightTab::Commands;
-        self.panel
-            .update(cx, |panel, cx| panel.focus_search(window, cx));
-    }
-
     /// Çan düğmesi: sağ paneli notlar sekmesinde açar; gecikme varsa onu gösterir.
     fn open_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.show_right {
@@ -1450,6 +1441,14 @@ impl Workspace {
                         .on_click(move |_, window, cx| settings::open(library.clone(), window, cx)),
                 )
                 .child(
+                    Button::new("help")
+                        .icon(IconName::BookOpen)
+                        .ghost()
+                        .small()
+                        .tooltip(tr!("help.hint"))
+                        .on_click(|_, window, cx| help::open(window, cx)),
+                )
+                .child(
                     Button::new("about")
                         .icon(IconName::Info)
                         .ghost()
@@ -1475,6 +1474,9 @@ impl Workspace {
 
 /// Bitti bildirimlerinin türü; her terminalin yenisi öncekinin yerine geçer.
 struct Finished;
+
+/// Uzak dosya uyarısının türü; üst üste tıklayınca tek bildirim kalır.
+struct RemoteFile;
 
 fn duration(took: Duration) -> SharedString {
     let seconds = took.as_secs_f64().round() as u64;
@@ -1550,34 +1552,23 @@ impl Render for Workspace {
                 this.cycle_session(false, window, cx)
             }))
             .on_action(cx.listener(|this, action: &ActivateTerminal, window, cx| {
+                // Geçilecek terminal yoksa tuş içeride çalışan programa kalır.
                 let id = this
                     .selected_session()
-                    .filter(|s| s.open)
+                    .filter(|s| s.open && s.terminals.len() > 1)
                     .and_then(|s| Some(s.terminals.get(action.0)?.id));
-                if let Some(id) = id {
-                    this.show_terminal(id, window, cx);
+                match id {
+                    Some(id) => this.show_terminal(id, window, cx),
+                    None => cx.propagate(),
                 }
             }))
             .on_action(cx.listener(|this, _: &ToggleSessions, _, cx| this.toggle_left(cx)))
             .on_action(
                 cx.listener(|this, _: &ToggleCommands, window, cx| this.toggle_right(window, cx)),
             )
-            .on_action(cx.listener(Self::search))
             .on_action(
                 cx.listener(|this, _: &SearchOutput, window, cx| this.search_active(window, cx)),
             )
-            .on_action(
-                cx.listener(|this, _: &SearchSessions, window, cx| {
-                    this.find_everywhere(window, cx)
-                }),
-            )
-            .on_action(cx.listener(|this, _: &NewCommand, window, cx| {
-                this.panel
-                    .update(cx, |panel, cx| panel.add(String::new(), window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
-                settings::open(this.library.clone(), window, cx)
-            }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
                 this.zoom(f32::from(cx.theme().mono_font_size) + 1., cx)
             }))
