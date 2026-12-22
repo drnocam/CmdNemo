@@ -10,6 +10,8 @@ mod backup_view;
 mod builder;
 mod cards;
 mod chain_editor;
+mod chat_form;
+mod chats;
 mod crypto;
 mod db;
 mod form;

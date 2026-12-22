@@ -27,6 +27,7 @@ use turso::{Connection, Database, IntoParams, Row, Value, params};
 use crate::{
     backup::{self, Backup, Card, Personal},
     cards::{CardDetail, CardRun, RUN_LIMIT, Template},
+    chats::Chat,
     fuzzy,
     i18n::tr,
     instance,
@@ -129,6 +130,8 @@ pub struct Snapshot {
     pub notes: Vec<Note>,
     /// Arşiv dahil en büyük not kimliği; not yoksa 0.
     pub last_note: i64,
+    /// Yapay zekâ sohbetleri, kimlik sıralı.
+    pub chats: Vec<Chat>,
     /// Şifre kasası; parola belirlenmediyse yok.
     pub vault: Option<Sealed>,
 }
@@ -297,6 +300,9 @@ pub enum Op {
     /// Kimlik 0 olan not yenidir; arayüz kimliği kendisi verir.
     PutNote(Note),
     DeleteNote(i64),
+    /// Aynı kimlikli sohbetin yerine geçer; kimliği arayüz verir.
+    PutChat(Chat),
+    DeleteChat(i64),
     /// Arşivde arama (boşsa hepsi) ve 1'den başlayan sayfa.
     ArchivedNotes(String, usize, async_channel::Sender<ArchivePage>),
     Search(Search, async_channel::Sender<SearchResult>),
@@ -629,6 +635,13 @@ async fn migrate(conn: &Connection) -> Result<()> {
             archived INTEGER,
             sort_order INTEGER NOT NULL DEFAULT 0
         )",
+        // Sorular ve yanıtlar JSON'dur, bkz. chats.rs
+        "CREATE TABLE IF NOT EXISTS chats (
+            id INTEGER PRIMARY KEY,
+            title TEXT NOT NULL,
+            messages TEXT NOT NULL,
+            updated INTEGER NOT NULL
+        )",
         // Tek satırdır; sütunlar için bkz. vault.rs
         "CREATE TABLE IF NOT EXISTS vault (
             id INTEGER PRIMARY KEY,
@@ -808,8 +821,24 @@ async fn load(conn: &Connection) -> Result<Snapshot> {
         .await?,
         notes: load_notes(conn, "WHERE archived IS NULL ORDER BY id", ()).await?,
         last_note: scalar(conn, "SELECT COALESCE(MAX(id), 0) FROM notes", ()).await?,
+        chats: load_chats(conn).await?,
         vault: load_vault(conn).await?,
     })
+}
+
+async fn load_chats(conn: &Connection) -> Result<Vec<Chat>> {
+    let sql = "SELECT id, title, messages, updated FROM chats ORDER BY id";
+    select(conn, sql, (), |row| {
+        let messages: String = row.get(2)?;
+        Ok(Chat {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            // Bozuk kayıt açılışı engellemez; sohbet boş görünür.
+            messages: serde_json::from_str(&messages).unwrap_or_default(),
+            updated: row.get(3)?,
+        })
+    })
+    .await
 }
 
 async fn load_vault(conn: &Connection) -> Result<Option<Sealed>> {
@@ -1113,6 +1142,11 @@ async fn apply(conn: &Connection, op: Op) -> Result<()> {
         Op::PutNote(note) => put_note(conn, &note).await?,
         Op::DeleteNote(id) => {
             conn.execute("DELETE FROM notes WHERE id = ?1", params![id])
+                .await?;
+        }
+        Op::PutChat(chat) => put_chat(conn, &chat).await?,
+        Op::DeleteChat(id) => {
+            conn.execute("DELETE FROM chats WHERE id = ?1", params![id])
                 .await?;
         }
         Op::ArchivedNotes(query, page, reply) => {
@@ -1552,6 +1586,7 @@ async fn export(conn: &Connection, everything: bool) -> Result<Backup> {
             .await?,
             // Arşiv dahil.
             notes: Some(load_notes(conn, "ORDER BY id", ()).await?),
+            chats: Some(snapshot.chats),
             vault: snapshot.vault,
         })
     } else {
@@ -1704,6 +1739,12 @@ async fn replace_personal(conn: &Connection, personal: &Personal) -> Result<()> 
                 .await?;
         }
     }
+    if let Some(chats) = &personal.chats {
+        conn.execute("DELETE FROM chats", ()).await?;
+        for chat in chats {
+            put_chat(conn, chat).await?;
+        }
+    }
     if let Some(vault) = &personal.vault {
         reset_vault(conn).await?;
         put_lock(conn, &vault.lock).await?;
@@ -1763,6 +1804,20 @@ async fn put_note(conn: &Connection, note: &Note) -> Result<()> {
             note.updated,
             note.archived.map_or(Value::Null, Value::from),
             note.order
+        ],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn put_chat(conn: &Connection, chat: &Chat) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO chats (id, title, messages, updated) VALUES (?1, ?2, ?3, ?4)",
+        params![
+            chat.id,
+            chat.title.as_str(),
+            serde_json::to_string(&chat.messages)?,
+            chat.updated
         ],
     )
     .await?;
@@ -2340,6 +2395,8 @@ async fn put_setting(conn: &Connection, key: &str, value: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use crate::chats::Message;
+
     use super::*;
 
     fn open(path: &Path) -> (Store, Snapshot) {
@@ -3089,6 +3146,63 @@ mod tests {
 
         let (_, snapshot) = open(&path);
         assert_eq!(snapshot.notes, vec![note(1, "yerel", None)]);
+    }
+
+    fn chat(id: i64, question: &str) -> Chat {
+        Chat {
+            id,
+            title: "ad".into(),
+            messages: vec![Message {
+                asked: 5,
+                question: question.into(),
+                answered: 6,
+                answer: "```sh\nls\n```".into(),
+                model: "deneme".into(),
+            }],
+            updated: 6,
+        }
+    }
+
+    #[test]
+    fn chats_survive_reopen_and_can_be_changed_and_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        let (store, _) = open(&path);
+        store.send(Op::PutChat(chat(1, "bir")));
+        store.send(Op::PutChat(chat(2, "iki")));
+        store.send(Op::PutChat(chat(1, "değişti")));
+        drop(store);
+        let (store, snapshot) = open(&path);
+        assert_eq!(snapshot.chats, [chat(1, "değişti"), chat(2, "iki")]);
+        store.send(Op::DeleteChat(1));
+        drop(store);
+        assert_eq!(open(&path).1.chats, [chat(2, "iki")]);
+    }
+
+    #[test]
+    fn full_backup_replaces_chats_and_an_older_one_keeps_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = used_store(&dir.path().join("a.db"));
+        source.send(Op::PutChat(chat(1, "yedekteki")));
+        let file = dir.path().join("yedek.cnemo");
+        export(&source, true).write(&file, None).unwrap();
+        let backup = read_backup(&file);
+        assert!(export(&source, false).personal.is_none());
+
+        let mut older = backup.clone();
+        older.personal.as_mut().unwrap().chats = None;
+        for (name, backup, expected) in [
+            ("b", backup, chat(1, "yedekteki")),
+            ("c", older, chat(9, "yerel")),
+        ] {
+            let path = dir.path().join(format!("{name}.db"));
+            let (store, _) = open(&path);
+            store.send(Op::PutChat(chat(9, "yerel")));
+            let safety = dir.path().join(format!("{name}.cnemo"));
+            restore(&store, &backup, RestoreMode::Replace(safety)).unwrap();
+            drop(store);
+            assert_eq!(open(&path).1.chats, [expected]);
+        }
     }
 
     fn read_backup(path: &Path) -> Backup {

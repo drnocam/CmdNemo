@@ -157,9 +157,14 @@ There is more:
 - Commands in the answer become cards to paste, run or save. Nothing runs by itself. Commands that
   look destructive are marked and can only be pasted; the check is a rough one, so read before
   you run.
-- Your question, the names of your system and shell, and the current folder are sent. *Attach
-  output* adds the selected text or the last 100 lines of the terminal; check it for secrets first.
-- The API key is kept in the vault. The conversation is not saved.
+- Your question, the names of your system and shell, and the current folder are sent, along
+  with the earlier questions and answers in the same chat. Terminal output is not sent.
+- Questions, answers and commands are kept with their dates. The tab lists your chats with their
+  latest command; search them, click one to continue it, or start an empty one with *New*.
+- The pencil icon renames a chat; on a question it edits the question, the answer and its commands.
+  A deleted chat or question can be brought back with *Undo*. An unanswered question can be asked again.
+- The API key is kept in the vault. Chats are stored unencrypted in the database, so keep passwords
+  out of your questions.
 
 ### Layout: rows × columns
 
@@ -317,15 +322,15 @@ another file. History can contain sensitive text, so the folder is readable only
 
 In Settings, next to *Commands and data*:
 
-- **Back up → Everything:** commands, sessions, notes, history, settings and the vault in its
+- **Back up → Everything:** commands, sessions, notes, AI chats, history, settings and the vault in its
   encrypted form. It can contain sensitive text; keep it to yourself. You can protect the backup
   with a password; if you forget it, the backup cannot be opened.
 - **Back up → Commands only:** cards, templates, your definitions and categories. Sessions,
-  notes, history and recent commands are left out, so you can share it. Check first that your own
+  notes, chats, history and recent commands are left out, so you can share it. Check first that your own
   commands hold no server name or password.
 - **Restore…** offers two ways. *Add commands* adds only what you don't have and changes nothing
   else. *Replace with backup* puts the backup in place of your data: a commands-only backup keeps
-  your sessions, notes and history, a full one replaces everything and restarts the application.
+  your sessions, notes, chats and history, a full one replaces everything and restarts the application.
 
 Before replacing, your current data is saved next to the database as
 `cmdnemo-before-restore-<date>.cnemo`; restore that file to undo it. Backups are binary `.cnemo`

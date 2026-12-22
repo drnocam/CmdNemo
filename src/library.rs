@@ -14,6 +14,7 @@ use gpui_kit::{Context, SharedString};
 
 use crate::backup::Backup;
 use crate::cards::{CardDetail, CardRun, Template};
+use crate::chats::{Chat, Message};
 use crate::db::{
     ArchivePage, DeletedHistory, HistoryEntry, Op, RestoreMode, Restored, SavedCommand, Search,
     SearchResult, SessionRow, Snapshot, Store, TerminalRow,
@@ -30,6 +31,13 @@ pub struct Library {
     notes: Vec<Note>,
     /// Bu süreçte verilen son not kimliği; kimlikler yeniden kullanılmaz.
     next_note: i64,
+    /// Sırası önemsizdir; bkz. [`crate::chats::found`].
+    chats: Vec<Chat>,
+    next_chat: i64,
+}
+
+fn next_id(chats: &[Chat]) -> i64 {
+    chats.iter().map(|chat| chat.id).max().unwrap_or(0) + 1
 }
 
 pub fn now() -> i64 {
@@ -48,6 +56,8 @@ impl Library {
             category_names: snapshot.category_names,
             next_note: snapshot.last_note + 1,
             notes: snapshot.notes,
+            next_chat: next_id(&snapshot.chats),
+            chats: snapshot.chats,
         }
     }
 
@@ -78,6 +88,8 @@ impl Library {
         self.specs = with_builtins(snapshot.specs);
         self.next_note = self.next_note.max(snapshot.last_note + 1);
         self.notes = snapshot.notes;
+        self.next_chat = self.next_chat.max(next_id(&snapshot.chats));
+        self.chats = snapshot.chats;
         cx.notify();
     }
 
@@ -236,6 +248,64 @@ impl Library {
             }
         }
         cx.notify();
+    }
+
+    // ---- Yapay zekâ sohbetleri ----
+
+    pub fn chats(&self) -> &[Chat] {
+        &self.chats
+    }
+
+    pub fn chat(&self, id: i64) -> Option<&Chat> {
+        self.chats.iter().find(|chat| chat.id == id)
+    }
+
+    /// Sohbeti ekler (kimliği 0) ya da aynı kimlikli olanın yerine koyar. Kimliği döner.
+    pub fn save_chat(&mut self, mut chat: Chat, cx: &mut Context<Self>) -> i64 {
+        if chat.id == 0 {
+            chat.id = self.next_chat;
+            self.next_chat += 1;
+        }
+        let id = chat.id;
+        self.store.send(Op::PutChat(chat.clone()));
+        match self.chats.iter_mut().find(|slot| slot.id == id) {
+            Some(slot) => *slot = chat,
+            None => self.chats.push(chat),
+        }
+        cx.notify();
+        id
+    }
+
+    /// Geri almak için sohbet [`Self::save_chat`] ile aynı kimlikle konur.
+    pub fn delete_chat(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.chats.retain(|chat| chat.id != id);
+        self.store.send(Op::DeleteChat(id));
+        cx.notify();
+    }
+
+    /// Soruyu yanıtıyla siler; sohbette başka soru yoksa sohbet de silinir.
+    pub fn delete_message(&mut self, id: i64, asked: i64, cx: &mut Context<Self>) {
+        let Some(mut chat) = self.chat(id).cloned() else {
+            return;
+        };
+        chat.messages.retain(|message| message.asked != asked);
+        if chat.messages.is_empty() {
+            self.delete_chat(id, cx);
+        } else {
+            self.save_chat(chat, cx);
+        }
+    }
+
+    /// Silinen soruyu yerine koyar. `chat` silmeden önceki hâldir; bu arada sohbete
+    /// eklenenler korunur.
+    pub fn restore_message(&mut self, chat: &Chat, message: Message, cx: &mut Context<Self>) {
+        let mut chat = self.chat(chat.id).cloned().unwrap_or_else(|| Chat {
+            messages: Vec::new(),
+            ..chat.clone()
+        });
+        chat.messages.push(message);
+        chat.messages.sort_by_key(|message| message.asked);
+        self.save_chat(chat, cx);
     }
 
     // ---- Parametrik tanımlar ve kategoriler ----

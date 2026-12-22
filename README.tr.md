@@ -156,9 +156,13 @@ Ayrıca:
 - Yanıttaki komutlar yapıştırılacak, çalıştırılacak ya da kaydedilecek kartlara dönüşür. Hiçbiri
   kendiliğinden çalışmaz. Yıkıcı görünenler işaretlenir ve yalnız yapıştırılır; bu denetim
   kabadır, çalıştırmadan önce oku.
-- Sorun, sistemin ve kabuğunun adı ve bulunduğun klasör gönderilir. *Çıktıyı ekle* seçili metni
-  ya da terminalin son 100 satırını katar; önce içinde gizli bilgi olmadığına bak.
-- API anahtarı kasada saklanır. Yazışma kaydedilmez.
+- Sorun, sistemin ve kabuğunun adı ve bulunduğun klasör gönderilir; aynı sohbetteki
+  önceki sorular ve yanıtlar da gider. Terminal çıktısı gönderilmez.
+- Sorular, yanıtlar ve komutlar tarihleriyle saklanır. Sekme, sohbetlerini son komutlarıyla listeler;
+  ara, tıklayıp sürdür ya da *Yeni* ile boş bir sohbet başlat.
+- Kalem simgesi sohbeti adlandırır; soruda ise soruyu, yanıtı ve komutlarını düzenler. Silinen sohbet
+  ya da soru *Geri al* ile döner. Yanıtsız kalan soru yeniden sorulabilir.
+- API anahtarı kasada saklanır. Sohbetler veritabanında şifresiz durur; soruya parola yazma.
 
 ### Düzen: satır × sütun
 
@@ -315,15 +319,16 @@ değişkenini kullan. Geçmişte hassas metin olabileceğinden klasörü yalnız
 
 Ayarlar'daki *Komutlar ve veriler* satırından:
 
-- **Yedekle → Her şey:** komutlar, oturumlar, notlar, geçmiş, ayarlar ve şifreli hâliyle kasa.
+- **Yedekle → Her şey:** komutlar, oturumlar, notlar, yapay zekâ sohbetleri, geçmiş, ayarlar ve
+  şifreli hâliyle kasa.
   Hassas metin içerebilir, paylaşma. İstersen yedeğe parola koyabilirsin; o parola unutulursa
   yedek açılamaz.
 - **Yedekle → Yalnız komutlar:** kartlar, kalıplar, kendi tanımların ve kategorilerin. Oturumlar,
-  notlar, geçmiş ve son komutlar yazılmaz, bu yüzden paylaşabilirsin. Önce kendi eklediğin komutlarda
+  notlar, sohbetler, geçmiş ve son komutlar yazılmaz, bu yüzden paylaşabilirsin. Önce kendi eklediğin komutlarda
   sunucu adı ya da parola olmadığına bak.
 - **Geri yükle…** iki yol sunar. *Komutları ekle* yalnız sende olmayanları ekler, başka bir şeye
   dokunmaz. *Yedektekiyle değiştir* verilerinin yerine yedektekileri koyar: yalnız komutları
-  içeren yedekte oturumların, notların ve geçmişin kalır, tam yedekte her şey değişir ve program yeniden
+  içeren yedekte oturumların, notların, sohbetlerin ve geçmişin kalır, tam yedekte her şey değişir ve program yeniden
   başlar.
 
 Değiştirmeden önce şu anki verilerin, veritabanının yanına

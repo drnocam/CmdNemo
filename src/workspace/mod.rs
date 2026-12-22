@@ -29,7 +29,7 @@ use gpui_kit::{
 
 use crate::{
     about,
-    ai_panel::{AiEvent, AiPanel, Around},
+    ai_panel::{AiEvent, AiPanel},
     db::{SessionRow, TerminalRow},
     help,
     i18n::tr,
@@ -181,12 +181,11 @@ impl Workspace {
         let panel = cx.new(|cx| CommandPanel::new(library.clone(), vault.clone(), window, cx));
         let notes = cx.new(|cx| NotesPanel::new(library.clone(), window, cx));
         let this = cx.weak_entity();
-        let around = move |cx: &App| {
-            this.upgrade()
-                .map(|this| this.read(cx).around(cx))
-                .unwrap_or_default()
+        let folder = move |cx: &App| {
+            let this = this.upgrade()?;
+            this.read(cx).active_terminal().map(|t| t.cwd.clone())
         };
-        let ai = cx.new(|cx| AiPanel::new(library.clone(), vault, around, window, cx));
+        let ai = cx.new(|cx| AiPanel::new(library.clone(), vault, folder, window, cx));
         let library_watch = cx.observe(&library, |_, _, cx| cx.notify());
         let secrets = panel.read(cx).secrets().clone();
         let subscriptions = [
@@ -1159,17 +1158,6 @@ impl Workspace {
         };
         view.update(cx, |view, cx| view.paste_secret(text, cx));
         self.focus_active(window, cx);
-    }
-
-    /// Yapay zekâ sorusuna eklenebilecek, etkin terminale ait bilgiler.
-    fn around(&self, cx: &App) -> Around {
-        let terminal = self.active_terminal();
-        Around {
-            folder: terminal.map(|t| t.cwd.clone()),
-            output: terminal
-                .and_then(|t| t.live.as_ref())
-                .map(|live| live.view.read(cx).output()),
-        }
     }
 
     fn send_to(

@@ -17,6 +17,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::{
     cards::{CardDetail, CardRun, Template},
+    chats::Chat,
     crypto,
     db::{HistoryEntry, SavedCommand, SessionRow, TerminalRow},
     i18n::tr,
@@ -97,6 +98,9 @@ pub struct Personal {
     /// Yoksa (eski sürüm yedeği) mevcut notlara dokunulmaz.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<Note>>,
+    /// Yoksa (eski sürüm yedeği) mevcut sohbetlere dokunulmaz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chats: Option<Vec<Chat>>,
     /// Şifre kasası, kendi parolasıyla şifreli. Yoksa mevcut kasaya dokunulmaz.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vault: Option<Sealed>,

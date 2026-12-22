@@ -147,25 +147,6 @@ pub struct FoundLine {
 pub struct Output(pub(super) Arc<FairMutex<Term<Listener>>>);
 
 impl Output {
-    /// Seçili metin; seçim yoksa imlece kadarki son `lines` satır. En fazla son `chars` karakter.
-    pub fn recent(&self, lines: usize, chars: usize) -> String {
-        let term = self.0.lock();
-        let text = term
-            .selection_to_string()
-            .filter(|text| !text.trim().is_empty())
-            .unwrap_or_else(|| {
-                let end = term.grid().cursor.point.line;
-                let start = (end - lines.saturating_sub(1)).max(term.topmost_line());
-                term.bounds_to_string(
-                    Point::new(start, Column(0)),
-                    Point::new(end, term.last_column()),
-                )
-            });
-        let text = text.trim_end();
-        let skip = text.chars().count().saturating_sub(chars);
-        text.chars().skip(skip).collect()
-    }
-
     /// Eşleşme sayısı ve eşleşen satırların en yeni `limit` tanesi.
     pub fn find(&self, query: &str, limit: usize) -> (usize, Vec<FoundLine>) {
         match compile(query) {
