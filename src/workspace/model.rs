@@ -85,6 +85,8 @@ impl Terminal {
 
 pub struct Session {
     pub id: i64,
+    /// Listedeki sıra numarası; aralıklı olabilir.
+    pub position: i64,
     pub name: String,
     pub open: bool,
     pub layout: Layout,
@@ -235,11 +237,33 @@ impl Session {
     }
 }
 
+/// Oturumu `to` oturumunun yerine taşır, aradakiler kayar. Sıra numaraları
+/// yerlerinde kalır; eşit olanlar ayrıştırılır.
+pub fn move_session(sessions: &mut Vec<Session>, from: i64, to: i64) -> bool {
+    let place = |id| sessions.iter().position(|s| s.id == id);
+    let (Some(source), Some(target)) = (place(from), place(to)) else {
+        return false;
+    };
+    if source == target {
+        return false;
+    }
+    let positions: Vec<i64> = sessions.iter().map(|s| s.position).collect();
+    let moved = sessions.remove(source);
+    sessions.insert(target, moved);
+    let mut previous = i64::MIN;
+    for (session, position) in sessions.iter_mut().zip(positions) {
+        session.position = position.max(previous.saturating_add(1));
+        previous = session.position;
+    }
+    true
+}
+
 pub fn load(sessions: Vec<SessionRow>, terminals: Vec<TerminalRow>) -> Vec<Session> {
     let mut out: Vec<Session> = sessions
         .into_iter()
         .map(|row| Session {
             id: row.id,
+            position: row.position,
             name: row.name,
             open: false,
             layout: row.layout.parse().unwrap_or_default(),
@@ -287,7 +311,7 @@ mod tests {
     use super::{
         Layout, Session, SessionRow,
         TabKey::{Split, Terminal as One},
-        TerminalRow, load,
+        TerminalRow, load, move_session,
     };
 
     fn session(layout: &str, ids: &[i64]) -> Session {
@@ -322,6 +346,24 @@ mod tests {
         assert_eq!(s.shown_order(), [2, 3, 1, 4]);
         s.layout.set_grid(1, 1);
         assert_eq!(s.tabs(), [One(1), One(2), One(3), One(4)]);
+    }
+
+    #[test]
+    fn move_session_takes_the_place_of_the_target() {
+        let mut list: Vec<Session> = [(1, 1), (2, 1), (5, 5)]
+            .map(|(id, position)| Session {
+                id,
+                position,
+                ..session("", &[])
+            })
+            .into();
+        let state = |list: &[Session]| list.iter().map(|s| (s.id, s.position)).collect::<Vec<_>>();
+        assert!(move_session(&mut list, 1, 5));
+        assert_eq!(state(&list), [(2, 1), (5, 2), (1, 5)]);
+        assert!(move_session(&mut list, 1, 2));
+        assert_eq!(state(&list), [(1, 1), (2, 2), (5, 5)]);
+        assert!(!move_session(&mut list, 2, 2));
+        assert!(!move_session(&mut list, 9, 2));
     }
 
     #[test]

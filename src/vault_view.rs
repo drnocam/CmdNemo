@@ -9,7 +9,6 @@ use gpui_kit::{
         h_flex,
         input::{Input, InputState},
         menu::{DropdownMenu as _, PopupMenuItem},
-        notification::Notification,
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -21,6 +20,7 @@ use zeroize::Zeroizing;
 use crate::{
     fuzzy,
     i18n::{Language, tr},
+    notice::{self, Notification},
     password::{self, PasswordForm},
     ui::label,
     vault::{Secret, Status, Vault},
@@ -140,7 +140,7 @@ fn change_password(vault: Entity<Vault>, window: &mut Window, cx: &mut App) {
         tr!("vault.change_title"),
         form,
         |window, cx| {
-            window.push_notification(Notification::success(tr!("vault.changed")), cx);
+            notice::push(window, Notification::success(tr!("vault.changed")), cx);
         },
         window,
         cx,

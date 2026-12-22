@@ -53,11 +53,13 @@ All of it is still there after you close a session or the app.
 - **Searches the output.** The magnifier above the terminals finds text in the current one,
   including what has scrolled away. The one in the title bar searches every terminal in the
   open sessions; pick a line to go to it.
-- **Opens files from the output.** Ctrl+click an image path to see it inside the application;
-  Ctrl+Shift+click any file to open its folder in the file manager.
+- **Opens files from the output.** Ctrl+click a file path and choose from the menu to open the
+  file or its folder. Images open inside the application.
 - **Tells you when it's done.** A dot marks the tab and session where a command finished while
   you were elsewhere. If the window is in the background and the command took over 10 seconds,
   you also get a desktop notification; click it to go to that terminal. Can be turned off in Settings.
+- **Keeps missed messages.** The inbox icon in the title bar lists the last 100 notifications with
+  their time and session, until you close the app.
 - **Changes folders with the mouse.** Choose a folder in your desktop's own dialog and the
   terminal goes there; no long `cd` paths to type.
 - **Names things.** Double-click a session or terminal to rename it.
@@ -100,7 +102,8 @@ There is more:
 ![Session list with the right-click menu](docs/screenshots/sessions-en.png)
 
 - A session groups the terminals of one job. Create as many as you need with **+**.
-- *Close session* ends its terminals but keeps the session in the list. Open it again and
+- Drag sessions up or down to put them in your own order.
+- *Close session* (the power icon on the card) ends its terminals but keeps the session in the list. Open it again and
   its tabs, layout and folders are back, with fresh shells.
 - Sessions with a running command turn green, so you can see where work is going on.
 - Each session also has its own command history, next to the shared one.
@@ -285,8 +288,7 @@ definitions come with the app, among them `tar`, `grep`, `find` and `rsync`.
 | Ctrl+Tab, Ctrl+Shift+Tab, Alt+1…9 | Switch terminal |
 | Ctrl+Shift+B / E | Toggle left / right panel |
 | Ctrl+Shift+C / V | Copy / paste |
-| Ctrl+click | Open a link or an image file |
-| Ctrl+Shift+click | Open the file's folder |
+| Ctrl+click | Open a link; show a menu for a file or folder |
 | Shift+PageUp / PageDown | Scroll the output by a page |
 | Ctrl + / − / 0 | Font size |
 

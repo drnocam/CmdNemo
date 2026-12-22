@@ -24,6 +24,7 @@ mod man_import;
 mod note_form;
 mod notes;
 mod notes_panel;
+mod notice;
 mod panel;
 mod password;
 mod seed;
@@ -45,12 +46,13 @@ use std::{borrow::Cow, path::Path, sync::Arc};
 
 use gpui_kit::{
     assets::{Assets, icon_assets},
-    component::{TitleBar, WindowExt as _, notification::Notification},
+    component::TitleBar,
     *,
 };
 
 use crate::{
-    db::Store, i18n::tr, library::Library, shell::Integration, vault::Vault, workspace::Workspace,
+    db::Store, i18n::tr, library::Library, notice::Notification, shell::Integration, vault::Vault,
+    workspace::Workspace,
 };
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -71,6 +73,7 @@ icon_assets!(
         Grid2x2,
         GripVertical,
         Import,
+        Inbox,
         KeyRound,
         LayoutGrid,
         ListTodo,
@@ -240,10 +243,11 @@ fn open(
         window.set_window_title("CmdNemo");
         if let Some(warning) = warning {
             window.defer(cx, move |window, cx| {
-                window.push_notification(
+                notice::push(
+                    window,
                     Notification::warning(tr!("app.not_saving", reason = warning))
                         .title(tr!("app.database_failed"))
-                        .autohide(false),
+                        .toast(|toast| toast.autohide(false)),
                     cx,
                 );
             });
@@ -252,7 +256,8 @@ fn open(
             .spawn(cx, async move |cx| {
                 while let Ok(error) = errors.recv().await {
                     let shown = cx.update(|window, cx| {
-                        window.push_notification(
+                        notice::push(
+                            window,
                             Notification::error(error).title(tr!("app.save_failed")),
                             cx,
                         )

@@ -16,7 +16,6 @@ use gpui_kit::{
         h_flex,
         input::{Input, InputEvent, InputState},
         menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
-        notification::Notification,
         scroll::ScrollableElement as _,
         tab::{Tab, TabBar},
         v_flex,
@@ -32,6 +31,7 @@ use crate::{
     form, fuzzy,
     i18n::{Language, tr},
     library::{Library, ago, now},
+    notice::{self, Notification},
     shell, template,
     vault::Vault,
     vault_view::SecretsPanel,
@@ -407,7 +407,7 @@ impl CommandPanel {
     /// Çalıştırmadan konsola yapıştırır; panoya dokunmaz.
     fn copy(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(hit) = self.item(key) {
-            window.push_notification(Notification::success(tr!("command.copied")), cx);
+            notice::push(window, Notification::success(tr!("command.copied")), cx);
             if let Key::Saved(id) = key {
                 self.record_card_run(*id, hit.command.clone(), true, cx);
             }
@@ -460,43 +460,46 @@ impl CommandPanel {
         };
         let undo = Rc::new(undo);
         let library = self.library.clone();
-        window.push_notification(
-            Notification::info(text)
-                .action(move |_, _, cx| {
-                    let (library, undo) = (library.clone(), undo.clone());
-                    Button::new("undo")
-                        .label(tr!("command.undo"))
-                        .small()
-                        .outline()
-                        .on_click(cx.listener(move |note, _, window, cx| {
-                            match &*undo {
-                                Undo::Card(rx) => {
-                                    let (rx, library) = (rx.clone(), library.clone());
-                                    cx.spawn(async move |_, cx| {
-                                        if let Ok(detail) = rx.recv().await {
-                                            library.update(cx, |library, cx| {
-                                                library.restore_card(detail, cx)
-                                            });
-                                        }
-                                    })
-                                    .detach();
+        notice::push(
+            window,
+            Notification::info(text).toast(|toast| {
+                toast
+                    .action(move |_, _, cx| {
+                        let (library, undo) = (library.clone(), undo.clone());
+                        Button::new("undo")
+                            .label(tr!("command.undo"))
+                            .small()
+                            .outline()
+                            .on_click(cx.listener(move |note, _, window, cx| {
+                                match &*undo {
+                                    Undo::Card(rx) => {
+                                        let (rx, library) = (rx.clone(), library.clone());
+                                        cx.spawn(async move |_, cx| {
+                                            if let Ok(detail) = rx.recv().await {
+                                                library.update(cx, |library, cx| {
+                                                    library.restore_card(detail, cx)
+                                                });
+                                            }
+                                        })
+                                        .detach();
+                                    }
+                                    Undo::History(rx) => {
+                                        let (rx, library) = (rx.clone(), library.clone());
+                                        cx.spawn(async move |_, cx| {
+                                            if let Ok(deleted) = rx.recv().await {
+                                                library.update(cx, |library, cx| {
+                                                    library.restore_history(deleted, cx)
+                                                });
+                                            }
+                                        })
+                                        .detach();
+                                    }
                                 }
-                                Undo::History(rx) => {
-                                    let (rx, library) = (rx.clone(), library.clone());
-                                    cx.spawn(async move |_, cx| {
-                                        if let Ok(deleted) = rx.recv().await {
-                                            library.update(cx, |library, cx| {
-                                                library.restore_history(deleted, cx)
-                                            });
-                                        }
-                                    })
-                                    .detach();
-                                }
-                            }
-                            note.dismiss(window, cx);
-                        }))
-                })
-                .autohide(true),
+                                note.dismiss(window, cx);
+                            }))
+                    })
+                    .autohide(true)
+            }),
             cx,
         );
     }
@@ -510,7 +513,8 @@ impl CommandPanel {
                 cx.spawn_in(window, async move |_, cx| {
                     if let Ok(count) = rx.recv().await {
                         let _ = cx.update(|window, cx| {
-                            window.push_notification(
+                            notice::push(
+                                window,
                                 Notification::success(tr!("command.imported", count = count)),
                                 cx,
                             );
@@ -520,7 +524,8 @@ impl CommandPanel {
                 .detach();
             }
             Err(err) => {
-                window.push_notification(
+                notice::push(
+                    window,
                     Notification::error(tr!("command.import_failed", error = format!("{err:#}"))),
                     cx,
                 );

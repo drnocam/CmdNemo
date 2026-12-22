@@ -81,7 +81,6 @@ fn shortcuts() -> Vec<(SharedString, Rows)> {
             tr!("help.group_mouse"),
             vec![
                 (tr!("help.m_open"), tr!("help.k_open")),
-                (tr!("help.m_folder"), tr!("help.k_folder")),
                 (tr!("help.m_menu"), tr!("help.k_menu")),
                 ("Ctrl+Shift+C / V".into(), tr!("help.k_copy")),
             ],
@@ -107,6 +106,7 @@ fn features(topic: usize) -> Rows {
             (tr!("help.ssh"), tr!("help.ssh_text")),
             (tr!("help.search"), tr!("help.search_text")),
             (tr!("help.done"), tr!("help.done_text")),
+            (tr!("help.notices"), tr!("help.notices_text")),
             (tr!("help.cd"), tr!("help.cd_text")),
         ],
         2 => vec![

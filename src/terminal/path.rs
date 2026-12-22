@@ -24,23 +24,35 @@ const IMAGES: [&str; 10] = [
 ];
 
 pub fn is_image(path: &Path) -> bool {
-    has_image_name(path) && path.is_file()
+    let ext = path.extension().and_then(|ext| ext.to_str());
+    ext.is_some_and(|ext| IMAGES.iter().any(|image| ext.eq_ignore_ascii_case(image)))
+        && path.is_file()
 }
 
-fn has_image_name(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| IMAGES.iter().any(|image| ext.eq_ignore_ascii_case(image)))
-}
-
-/// Hücrede dosya adı olabilecek bir metin var mı? Diske bakılmaz; uzak
-/// makinedeki yollar içindir. `images`: yalnız resim adları.
-pub fn names_file<T>(term: &Term<T>, at: GridPoint, images: bool) -> bool {
+/// Hücredeki metin dosya yoluna benziyor mu? Diske bakılmaz; uzak makinedeki
+/// yollar içindir.
+pub fn names_file<T>(term: &Term<T>, at: GridPoint) -> bool {
     line_at(term, at).is_some_and(|Text { chars, at, .. }| {
         candidates(&chars, at)
             .into_iter()
-            .any(|range| !images || has_image_name(Path::new(&text_of(&chars[range]))))
+            .any(|range| looks_like_path(&chars[range]))
     })
+}
+
+/// Boşluksuz, içinde `/` ya da harfli bir uzantı olan metin. Düz kelime ve
+/// `1.5` gibi sayılar yol sayılmaz.
+fn looks_like_path(chars: &[char]) -> bool {
+    if chars.iter().any(|c| c.is_whitespace()) || !chars.iter().any(|c| c.is_alphanumeric()) {
+        return false;
+    }
+    let text = text_of(chars);
+    text.contains('/')
+        || Path::new(&text)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                ext.chars().all(char::is_alphanumeric) && ext.chars().any(char::is_alphabetic)
+            })
 }
 
 /// Verilen hücredeki, diskte var olan dosya ya da klasör ve yazılı olduğu hücreler.
@@ -304,6 +316,17 @@ mod tests {
         assert_eq!(find(r"tatil\ foto\ \(1\).png", "foto", &files), name);
         // Sütunlar arasındaki boşluk adın parçası değildir.
         assert_eq!(find("a.png  b.png", "b", &["/w/a.png  b.png"]), None);
+    }
+
+    #[test]
+    fn tells_paths_from_words() {
+        let path = |text: &str| looks_like_path(&text.chars().collect::<Vec<_>>());
+        for text in ["foto.png", "/etc/hosts", "src/", "a.tar.gz"] {
+            assert!(path(text), "{text}");
+        }
+        for text in ["src", "1.5", "bitti.", "/", "...", "a b.png"] {
+            assert!(!path(text), "{text}");
+        }
     }
 
     #[test]

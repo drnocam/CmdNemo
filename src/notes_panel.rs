@@ -6,13 +6,12 @@
 use gpui_kit::{
     assets::IconName as Lucide,
     component::{
-        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         h_flex,
         input::{Input, InputEvent, InputState},
         menu::{DropdownMenu as _, PopupMenuItem},
-        notification::Notification,
         scroll::ScrollableElement as _,
         tab::{Tab, TabBar},
         v_flex,
@@ -28,6 +27,7 @@ use crate::{
     library::{Library, ago, now},
     note_form,
     notes::{self, Note, NoteKind, TodoItem},
+    notice::{self, Notification},
 };
 
 /// Kartta görünen en çok metin satırı ve madde.
@@ -328,22 +328,25 @@ impl NotesPanel {
     ) {
         let previous = std::rc::Rc::new(previous);
         let library = self.library.clone();
-        window.push_notification(
-            Notification::info(text)
-                .action(move |_, _, cx| {
-                    let (library, previous) = (library.clone(), previous.clone());
-                    Button::new("undo")
-                        .label(tr!("command.undo"))
-                        .small()
-                        .outline()
-                        .on_click(cx.listener(move |toast, _, window, cx| {
-                            library.update(cx, |library, cx| {
-                                library.save_note((*previous).clone(), cx)
-                            });
-                            toast.dismiss(window, cx);
-                        }))
-                })
-                .autohide(true),
+        notice::push(
+            window,
+            Notification::info(text).toast(|toast| {
+                toast
+                    .action(move |_, _, cx| {
+                        let (library, previous) = (library.clone(), previous.clone());
+                        Button::new("undo")
+                            .label(tr!("command.undo"))
+                            .small()
+                            .outline()
+                            .on_click(cx.listener(move |toast, _, window, cx| {
+                                library.update(cx, |library, cx| {
+                                    library.save_note((*previous).clone(), cx)
+                                });
+                                toast.dismiss(window, cx);
+                            }))
+                    })
+                    .autohide(true)
+            }),
             cx,
         );
     }

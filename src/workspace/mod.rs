@@ -20,7 +20,6 @@ use gpui_kit::{
         dialog::DialogFooter,
         h_flex,
         input::{Input, InputState},
-        notification::Notification,
         resizable::{h_resizable, resizable_panel},
         tab::{Tab, TabBar},
         v_flex,
@@ -39,6 +38,7 @@ use crate::{
     library::Library,
     notes,
     notes_panel::NotesPanel,
+    notice::{self, Notification, Origin},
     panel::{CommandPanel, PanelEvent},
     settings,
     shell::Integration,
@@ -158,6 +158,7 @@ pub struct Workspace {
     _panels: [Subscription; 3],
     _update: Subscription,
     _library: Subscription,
+    _notices: Subscription,
     _idle: Task<()>,
     _activation: Subscription,
 }
@@ -239,6 +240,7 @@ impl Workspace {
             _panels: subscriptions,
             _update: cx.observe(&update::shared(cx), |_, _, cx| cx.notify()),
             _library: library_watch,
+            _notices: notice::watch(cx),
             _idle: idle,
             // Öne gelince görünen terminallerin "bitti" işareti kalkar.
             _activation: cx.observe_window_activation(window, |_, _, cx| cx.notify()),
@@ -297,13 +299,21 @@ impl Workspace {
         session.terminal(session.layout.focused()?)
     }
 
+    /// Terminalle ilgili bildirimin listede görünecek yeri.
+    fn origin(&self, id: i64) -> Option<Origin> {
+        let session = self.session_of(id)?;
+        Some(Origin {
+            terminal: id,
+            session: session.name.clone().into(),
+        })
+    }
+
     fn store_session(&self, id: i64, cx: &App) {
         if let Some(session) = self.session(id) {
             self.library.read(cx).put_session(SessionRow {
                 id,
                 name: session.name.clone(),
-                // Sıra açılış sırasıdır; kimlikler hep arttığından silmeler onu bozmaz.
-                position: id,
+                position: session.position,
                 layout: session.layout.to_string(),
             });
         }
@@ -348,6 +358,7 @@ impl Workspace {
             .iter()
             .map(|s| (s.id, SharedString::from(s.name.clone())))
             .collect();
+        notice::set_session(current.as_ref().map(|(_, name)| name.clone()), cx);
         self.notes
             .update(cx, |notes, cx| notes.set_sessions(current, sessions, cx));
     }
@@ -393,12 +404,14 @@ impl Workspace {
     fn new_session(&mut self, _: &NewSession, window: &mut Window, cx: &mut Context<Self>) {
         let cwd = self.active_terminal().map_or_else(home, |t| t.cwd.clone());
         let id = 1 + self.sessions.iter().map(|s| s.id).max().unwrap_or(0);
+        let position = 1 + self.sessions.iter().map(|s| s.position).max().unwrap_or(0);
         let name = (1..)
             .map(|n| tr!("session.default_name", n = n).to_string())
             .find(|name| self.sessions.iter().all(|s| s.name != *name))
             .unwrap_or_default();
         self.sessions.push(Session {
             id,
+            position,
             name,
             open: true,
             layout: Layout::default(),
@@ -408,6 +421,17 @@ impl Workspace {
         self.store_session(id, cx);
         self.select(id, cx);
         self.add_terminal(id, cwd, window, cx);
+    }
+
+    /// Sürüklenen oturumu bırakıldığı oturumun yerine taşır.
+    fn move_session(&mut self, from: i64, to: i64, cx: &mut Context<Self>) {
+        if model::move_session(&mut self.sessions, from, to) {
+            for session in &self.sessions {
+                self.store_session(session.id, cx);
+            }
+            self.sync_notes(cx);
+            cx.notify();
+        }
     }
 
     fn cycle_session(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -579,8 +603,10 @@ impl Workspace {
         }
         let mut cwd = terminal.cwd.clone();
         if !cwd.is_dir() {
-            window.push_notification(
-                Notification::warning(tr!("terminal.folder_missing", path = cwd.display())),
+            notice::push(
+                window,
+                Notification::warning(tr!("terminal.folder_missing", path = cwd.display()))
+                    .origin(self.origin(id)),
                 cx,
             );
             cwd = home();
@@ -660,10 +686,12 @@ impl Workspace {
             TerminalEvent::CommandFinished { command, took } => {
                 self.on_finished(id, command, *took, window, cx)
             }
-            TerminalEvent::RemoteFile => window.push_notification(
+            TerminalEvent::RemoteFile => notice::push(
+                window,
                 Notification::warning(tr!("image.remote"))
                     .title(tr!("image.remote_title"))
-                    .id::<RemoteFile>(),
+                    .origin(self.origin(id))
+                    .toast(|toast| toast.id::<RemoteFile>()),
                 cx,
             ),
             TerminalEvent::OpenImage(path) => image_view::open(path.clone(), window, cx),
@@ -721,13 +749,18 @@ impl Workspace {
             _ => tr!("terminal.finished"),
         };
         let this = cx.weak_entity();
-        window.push_notification(
+        notice::push(
+            window,
             Notification::info(format!("{name} · {}", duration(took)))
                 .title(title)
-                .id1::<Finished>(id as usize)
-                .system()
-                .on_click(move |_, window, cx| {
-                    let _ = this.update(cx, |this, cx| this.reveal(id, window, cx));
+                .origin(self.origin(id))
+                .toast(|toast| {
+                    toast
+                        .id1::<Finished>(id as usize)
+                        .system()
+                        .on_click(move |_, window, cx| {
+                            let _ = this.update(cx, |this, cx| this.reveal(id, window, cx));
+                        })
                 }),
             cx,
         );
@@ -920,8 +953,11 @@ impl Workspace {
                         this.go_to_folder(id, dir, window, cx);
                     }
                 }
-                Err(err) => window.push_notification(
-                    Notification::error(format!("{err:#}")).title(tr!("terminal.picker_failed")),
+                Err(err) => notice::push(
+                    window,
+                    Notification::error(format!("{err:#}"))
+                        .title(tr!("terminal.picker_failed"))
+                        .origin(this.origin(id)),
                     cx,
                 ),
             });
@@ -940,8 +976,11 @@ impl Workspace {
         if let Some(live) = &terminal.live {
             let view = live.view.clone();
             if !view.update(cx, |view, cx| view.change_dir(&dir, cx)) {
-                window
-                    .push_notification(Notification::warning(tr!("terminal.bad_folder_name")), cx);
+                notice::push(
+                    window,
+                    Notification::warning(tr!("terminal.bad_folder_name")).origin(self.origin(id)),
+                    cx,
+                );
                 return;
             }
         } else {
@@ -962,8 +1001,9 @@ impl Workspace {
         let Some(running) = self.terminal(id).and_then(|t| t.running(cx)) else {
             return false;
         };
-        window.push_notification(
-            Notification::warning(tr!("terminal.busy", command = running)),
+        notice::push(
+            window,
+            Notification::warning(tr!("terminal.busy", command = running)).origin(self.origin(id)),
             cx,
         );
         true
@@ -1097,7 +1137,7 @@ impl Workspace {
     fn paste_secret(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let live = self.active_terminal().and_then(|t| t.live.as_ref());
         let Some(view) = live.map(|live| live.view.clone()) else {
-            window.push_notification(Notification::warning(tr!("vault.no_terminal")), cx);
+            notice::push(window, Notification::warning(tr!("vault.no_terminal")), cx);
             return;
         };
         view.update(cx, |view, cx| view.paste_secret(text, cx));
@@ -1349,6 +1389,13 @@ impl Workspace {
         let library = self.library.clone();
         let update = update::shared(cx).read(cx).pending().map(str::to_string);
         let overdue = self.library.read(cx).overdue_count();
+        let this = cx.weak_entity();
+        let notices = notice::button(
+            move |id, window, cx| {
+                let _ = this.update(cx, |this, cx| this.reveal(id, window, cx));
+            },
+            cx,
+        );
         let bar = TitleBar::new().on_close_window(cx.listener(|this, _, window, cx| {
             if this.may_quit(window, cx) {
                 window.remove_window();
@@ -1421,6 +1468,7 @@ impl Workspace {
                             ),
                     ),
                 )
+                .child(notices)
                 .child(
                     Button::new("specs")
                         .icon(Lucide::Terminal)

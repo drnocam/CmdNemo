@@ -1,4 +1,4 @@
-//! Terminal çıktısında Ctrl+tıklanan resmi gösteren pencere.
+//! Terminal çıktısında Ctrl+tık menüsünden açılan resmi gösteren pencere.
 
 use std::path::PathBuf;
 

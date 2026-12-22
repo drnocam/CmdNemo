@@ -52,11 +52,13 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 - **Çıktıda arar.** Terminallerin üstündeki büyüteç, yukarı kaymış satırlar dahil bulunduğun
   terminalde arar. Başlık çubuğundaki ise açık oturumların bütün terminallerinde arar; bir
   satırı seçince oraya gidersin.
-- **Çıktıdaki dosyaları açar.** Resim yoluna Ctrl+tıkla, resim uygulama içinde açılsın; herhangi
-  bir dosyaya Ctrl+Shift+tıkla, klasörü dosya yöneticisinde açılsın.
+- **Çıktıdaki dosyaları açar.** Dosya yoluna Ctrl+tıkla, menüden dosyayı ya da
+  klasörünü aç. Resimler uygulama içinde açılır.
 - **Bitince haber verir.** Sen başka yerdeyken biten komutun sekmesinde ve oturumunda bir nokta
   çıkar. Pencere arkadaysa ve komut 10 saniyeden uzun sürdüyse masaüstü bildirimi de gelir;
   tıklayınca o terminale gidersin. Bildirim Ayarlar'dan kapatılabilir.
+- **Kaçan bildirimi saklar.** Başlık çubuğundaki gelen kutusu simgesi son 100 bildirimi saati ve
+  oturumuyla gösterir; program kapanınca liste silinir.
 - **Klasörü fareyle değiştirir.** Masaüstünün kendi penceresinden klasörü seç, terminal
   oraya gitsin; uzun `cd` yolları yazma.
 - **Ad verdirir.** Oturumu ya da terminali çift tıklayıp adlandır.
@@ -99,7 +101,8 @@ Ayrıca:
 ![Oturum listesi ve sağ tık menüsü](docs/screenshots/sessions-tr.png)
 
 - Oturum, bir işin terminallerini bir arada tutar. **+** ile istediğin kadar aç.
-- *Oturumu kapat* terminalleri sonlandırır ama oturum listede kalır. Yeniden açınca
+- Oturumları yukarı aşağı sürükleyerek istediğin sıraya koy.
+- *Oturumu kapat* (karttaki güç simgesi) terminalleri sonlandırır ama oturum listede kalır. Yeniden açınca
   sekmeler, düzen ve klasörler yerindedir; kabuklar baştan başlar.
 - Komut çalışan oturum yeşile döner; işin nerede sürdüğünü görürsün.
 - Her oturumun, ortak geçmişin yanında kendi komut geçmişi de vardır.
@@ -284,8 +287,7 @@ ve `rsync` gibi 27 parametrik tanım uygulamayla gelir.
 | Ctrl+Tab, Ctrl+Shift+Tab, Alt+1…9 | Terminal değiştir |
 | Ctrl+Shift+B / E | Sol / sağ paneli aç-kapat |
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
-| Ctrl+tık | Bağlantıyı ya da resim dosyasını aç |
-| Ctrl+Shift+tık | Dosyanın klasörünü aç |
+| Ctrl+tık | Bağlantıyı aç; dosya ya da klasörde menü aç |
 | Shift+PageUp / PageDown | Çıktıyı sayfa sayfa kaydır |
 | Ctrl + / − / 0 | Yazı boyutu |
 

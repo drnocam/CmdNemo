@@ -14,7 +14,6 @@ use gpui_kit::{
         Sizable as _, WindowExt as _,
         button::{Button, ButtonVariant, ButtonVariants as _},
         h_flex,
-        notification::Notification,
         tab::{Tab, TabBar},
         v_flex,
     },
@@ -27,6 +26,7 @@ use crate::{
     form::{self, Target},
     i18n::tr,
     library::{self, Library},
+    notice::{self, Notification},
     source_editor::{SourceChanged, SourceEditor},
     template,
 };
@@ -190,7 +190,7 @@ impl BuilderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.push_notification(Notification::success(tr!("command.copied")), cx);
+        notice::push(window, Notification::success(tr!("command.copied")), cx);
         let run = CardRun {
             command,
             source,

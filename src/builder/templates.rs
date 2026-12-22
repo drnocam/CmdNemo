@@ -11,7 +11,6 @@ use gpui_kit::{
         dialog::DialogFooter,
         h_flex,
         input::{Input, InputState},
-        notification::Notification,
         tooltip::Tooltip,
         v_flex,
     },
@@ -24,6 +23,7 @@ use crate::{
     cards::Template,
     form::{self, Target},
     i18n::tr,
+    notice::{self, Notification},
     template,
 };
 
@@ -315,7 +315,7 @@ impl BuilderView {
         self.library.update(cx, |library, cx| {
             let _ = library.put_template(template, cx);
         });
-        window.push_notification(Notification::success(tr!("builder.saved")), cx);
+        notice::push(window, Notification::success(tr!("builder.saved")), cx);
         self.show_template(id, cx);
     }
 
@@ -349,7 +349,7 @@ impl BuilderView {
         let rx = self
             .library
             .update(cx, |library, cx| library.put_template(template.clone(), cx));
-        window.push_notification(Notification::success(tr!("builder.saved")), cx);
+        notice::push(window, Notification::success(tr!("builder.saved")), cx);
         cx.spawn(async move |this, cx| {
             let Ok(id) = rx.recv().await else {
                 return;

@@ -20,7 +20,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{self, Input, InputEvent, InputState},
-        menu::ContextMenuExt as _,
+        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
     },
     prelude::FluentBuilder as _,
     *,
@@ -121,7 +121,7 @@ pub enum TerminalEvent {
     CommandRun(String),
     /// Komut bitti, kabuk yeniden bekliyor.
     CommandFinished { command: String, took: Duration },
-    /// Çıktıdaki bir resim yoluna Ctrl+tıklandı.
+    /// Çıktıdaki bir resmin menüsünden "Aç" seçildi.
     OpenImage(PathBuf),
     /// Uzak bağlantıdayken bir dosya açılmak istendi.
     RemoteFile,
@@ -142,19 +142,25 @@ struct Search {
 /// Çıktıda Ctrl+tıklanabilen şey.
 enum Link {
     Url(String),
-    Image(PathBuf),
-    /// Klasörü (kendisi klasörse kendisi) açılacak dosya.
-    Folder(PathBuf),
+    /// Menüsü açılacak dosya ya da klasör.
+    File(PathBuf),
     /// Uzak makinedeki dosya; açılamaz.
     Remote,
 }
 
 /// Ctrl basılıyken imlecin durduğu yer.
 struct Hover {
-    /// Görünür hücre ve Shift'in basılı olup olmadığı.
-    at: (GridPoint<usize>, bool),
+    /// Görünür hücre.
+    at: GridPoint<usize>,
     /// Altı çizilecek parçalar; tıklanacak bir şey yoksa boş.
     spans: Vec<Span>,
+}
+
+/// Ctrl+tıklanan dosyanın açık menüsü.
+struct FileMenu {
+    menu: Entity<PopupMenu>,
+    position: Point<Pixels>,
+    _closed: Subscription,
 }
 
 pub struct TerminalView {
@@ -182,6 +188,7 @@ pub struct TerminalView {
     press: Option<(usize, usize)>,
     search: Option<Search>,
     hover: Option<Hover>,
+    file_menu: Option<FileMenu>,
     _tasks: [Task<()>; 2],
 }
 
@@ -304,6 +311,7 @@ impl TerminalView {
             press: None,
             search: None,
             hover: None,
+            file_menu: None,
             _tasks: [terminal_task, shell_task],
         }
     }
@@ -779,14 +787,9 @@ impl TerminalView {
         true
     }
 
-    /// Hücreye Ctrl+tıklanınca (`reveal`: Shift de basılıyken) açılacak şey ve
-    /// altı çizilecek yeri. `clicked` değilse yalnız gerçekten açılacak olan döner.
-    fn link_at(
-        &self,
-        cell: GridPoint<usize>,
-        reveal: bool,
-        clicked: bool,
-    ) -> Option<(Link, Vec<Span>)> {
+    /// Hücreye Ctrl+tıklanınca açılacak şey ve altı çizilecek yeri. `clicked`
+    /// değilse yalnız gerçekten açılacak olan döner.
+    fn link_at(&self, cell: GridPoint<usize>, clicked: bool) -> Option<(Link, Vec<Span>)> {
         let term = self.session.term.lock();
         let at = viewport_to_point(term.grid().display_offset(), cell);
         let url = paint::url_at(&term, at);
@@ -798,36 +801,110 @@ impl TerminalView {
             url => url,
         };
         let found = path::path_at(&term, at, self.cwd.as_deref());
-        let named =
-            found.is_some() || url.is_some() || clicked && path::names_file(&term, at, !reveal);
+        let named = url.is_some() || clicked && path::names_file(&term, at);
         // Uzaktaki yol burada aranırsa aynı adlı başka bir dosya açılabilir.
-        if named && self.session.is_remote() {
-            let file = url.is_some() || path::names_file(&term, at, !reveal);
-            return (clicked && file).then_some((Link::Remote, Vec::new()));
+        if (named || found.is_some()) && self.session.is_remote() {
+            // Fareyi dinleyen uzak program (vim…) tıklamayı kendisi alır.
+            let notify = clicked && named && !term.mode().intersects(TermMode::MOUSE_MODE);
+            return notify.then_some((Link::Remote, Vec::new()));
         }
         let (link, cells) = match (found, url) {
-            (Some((path, cells)), _) if reveal => (Link::Folder(path), cells),
-            (Some((path, cells)), _) if path::is_image(&path) => (Link::Image(path), cells),
+            (Some((path, cells)), _) => (Link::File(path), cells),
             (_, Some((url, cells))) => (Link::Url(url), cells),
             _ => return None,
         };
         Some((link, path::spans(&term, &cells)))
     }
 
-    /// Hücredekini açar; açılacak bir şey yoksa `false`.
-    fn follow(&mut self, cell: GridPoint<usize>, reveal: bool, cx: &mut Context<Self>) -> bool {
-        let Some((link, _)) = self.link_at(cell, reveal, true) else {
+    /// Hücredeki adresi açar, dosyanın menüsünü gösterir; ikisi de yoksa `false`.
+    fn follow(
+        &mut self,
+        cell: GridPoint<usize>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((link, spans)) = self.link_at(cell, true) else {
             return false;
         };
         match link {
             Link::Url(url) => cx.open_url(&url),
-            // Klasörün üst klasörü değil, kendisi açılır.
-            Link::Folder(path) if path.is_dir() => cx.open_with_system(&path),
-            Link::Folder(path) => cx.reveal_path(&path),
-            Link::Image(path) => cx.emit(TerminalEvent::OpenImage(path)),
+            Link::File(path) => {
+                self.hover = Some(Hover { at: cell, spans });
+                // Menü satırın altında açılır, tıklanan yolu örtmez.
+                let below = self.bounds.top() + self.cell.height * (cell.line + 1) as f32;
+                let position = point(position.x, below);
+                // Tıklama odağı terminale verir; menü odağı ondan sonra almalı.
+                cx.defer_in(window, move |this, window, cx| {
+                    this.open_file_menu(path, position, window, cx)
+                });
+            }
             Link::Remote => cx.emit(TerminalEvent::RemoteFile),
         }
         true
+    }
+
+    fn open_file_menu(
+        &mut self,
+        path: PathBuf,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let this = cx.entity().downgrade();
+        let focus = self.focus.clone();
+        let menu = PopupMenu::build(window, cx, move |menu, _, _| {
+            let menu = menu.action_context(focus);
+            let system = path.clone();
+            // Klasörün üst klasörü değil, kendisi açılır.
+            if path.is_dir() {
+                return menu.item(
+                    PopupMenuItem::new(tr!("image.folder"))
+                        .on_click(move |_, _, cx| cx.open_with_system(&system)),
+                );
+            }
+            let menu = if path::is_image(&path) {
+                let image = path.clone();
+                menu.item(PopupMenuItem::new(tr!("terminal.file_open")).on_click(
+                    move |_, _, cx| {
+                        let _ = this.update(cx, |_, cx| {
+                            cx.emit(TerminalEvent::OpenImage(image.clone()));
+                        });
+                    },
+                ))
+                .item(
+                    PopupMenuItem::new(tr!("image.system"))
+                        .on_click(move |_, _, cx| cx.open_with_system(&system)),
+                )
+            } else {
+                menu.item(
+                    PopupMenuItem::new(tr!("terminal.file_open"))
+                        .on_click(move |_, _, cx| cx.open_with_system(&system)),
+                )
+            };
+            menu.item(
+                PopupMenuItem::new(tr!("image.folder"))
+                    .on_click(move |_, _, cx| cx.reveal_path(&path)),
+            )
+        });
+        window.focus(&menu.focus_handle(cx), cx);
+        let closed = cx.subscribe(&menu, |this, menu, _: &DismissEvent, cx| {
+            if this
+                .file_menu
+                .as_ref()
+                .is_some_and(|open| open.menu == menu)
+            {
+                this.file_menu = None;
+                this.hover = None;
+                cx.notify();
+            }
+        });
+        self.file_menu = Some(FileMenu {
+            menu,
+            position,
+            _closed: closed,
+        });
+        cx.notify();
     }
 
     /// Ctrl basılıyken imlecin altındaki bağlantıyı belirler. Disk yalnız hücre
@@ -839,15 +916,19 @@ impl TerminalView {
         inside: bool,
         cx: &mut Context<Self>,
     ) {
-        let at = (mods.control && inside && !self.selecting)
-            .then(|| (self.cell_at(position).0, mods.shift));
+        // Menü açıkken ait olduğu yolun altı çizili kalır.
+        if self.file_menu.is_some() {
+            return;
+        }
+        let at = (mods.control && !mods.shift && inside && !self.selecting)
+            .then(|| self.cell_at(position).0);
         if self.hover.as_ref().map(|hover| hover.at) == at {
             return;
         }
-        self.hover = at.map(|(cell, reveal)| Hover {
-            at: (cell, reveal),
+        self.hover = at.map(|cell| Hover {
+            at: cell,
             spans: self
-                .link_at(cell, reveal, false)
+                .link_at(cell, false)
                 .map_or_else(Vec::new, |(_, spans)| spans),
         });
         cx.notify();
@@ -869,7 +950,9 @@ impl TerminalView {
         let (cell, side) = self.cell_at(event.position);
         if event.button == MouseButton::Left
             && event.modifiers.control
-            && self.follow(cell, event.modifiers.shift, cx)
+            // Shift+tık her durumda seçimi uzatır.
+            && !event.modifiers.shift
+            && self.follow(cell, event.position, window, cx)
         {
             return;
         }
@@ -1217,12 +1300,22 @@ impl Render for TerminalView {
             .search
             .as_ref()
             .map(|search| self.render_search(search, cx).into_any_element());
+        let file_menu = self.file_menu.as_ref().map(|open| {
+            deferred(
+                anchored()
+                    .position(open.position)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(open.menu.clone()),
+            )
+            .with_priority(1)
+        });
         // Kutu konsolun içinde olsaydı yazılanlar kabuğa da giderdi.
         div()
             .relative()
             .size_full()
             .child(terminal)
             .children(search)
+            .children(file_menu)
     }
 }
 

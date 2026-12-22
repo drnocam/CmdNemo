@@ -11,7 +11,6 @@ use gpui_kit::{
         ActiveTheme as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::DialogFooter,
-        notification::Notification,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -24,6 +23,7 @@ use crate::{
     db::{self, RestoreMode},
     i18n::tr,
     library::Library,
+    notice::{self, Notification},
     password::{self, PasswordForm},
 };
 
@@ -98,7 +98,8 @@ fn save_as(
             .await;
             let _ = cx.update(|window, cx| match written {
                 Ok(None) => {}
-                Ok(Some(count)) => window.push_notification(
+                Ok(Some(count)) => notice::push(
+                    window,
                     Notification::success(tr!("backup.saved", count = count)),
                     cx,
                 ),
@@ -265,7 +266,7 @@ fn apply(
                     } else {
                         tr!("backup.merged", count = count)
                     };
-                    window.push_notification(Notification::success(text), cx);
+                    notice::push(window, Notification::success(text), cx);
                 }
                 Err(err) => fail(tr!("backup.restore_failed"), &err, window, cx),
             });
@@ -287,5 +288,9 @@ fn file_name(kind: &str) -> String {
 }
 
 fn fail(title: SharedString, err: &anyhow::Error, window: &mut Window, cx: &mut App) {
-    window.push_notification(Notification::error(format!("{err:#}")).title(title), cx);
+    notice::push(
+        window,
+        Notification::error(format!("{err:#}")).title(title),
+        cx,
+    );
 }

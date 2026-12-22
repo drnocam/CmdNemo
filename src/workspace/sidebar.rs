@@ -18,11 +18,26 @@ use crate::i18n::tr;
 use super::{
     NewSession, Target, Workspace,
     model::Session,
-    tiles::{Dragged, unseen_dot},
+    tiles::{Dragged, drag_label, unseen_dot},
 };
 
+/// Sürüklenen oturum; aynı zamanda imlecin yanındaki etiket.
+#[derive(Clone)]
+struct DraggedSession {
+    id: i64,
+    label: SharedString,
+    /// Listedeki yeri.
+    rank: usize,
+}
+
+impl Render for DraggedSession {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        drag_label(&self.label, cx)
+    }
+}
+
 impl Workspace {
-    fn render_session(&self, session: &Session, cx: &mut Context<Self>) -> AnyElement {
+    fn render_session(&self, rank: usize, session: &Session, cx: &mut Context<Self>) -> AnyElement {
         let id = session.id;
         let theme = cx.theme();
         let selected = self.selected == Some(id);
@@ -57,13 +72,18 @@ impl Workspace {
         let this = cx.entity();
         let open = session.open;
         let drop_color = theme.primary;
+        let dragged = DraggedSession {
+            id,
+            label: session.name.clone().into(),
+            rank,
+        };
 
         v_flex()
             .id(("session", id as usize))
             .test_support()
             .w_full()
-            .p_2()
-            .gap_1p5()
+            .px_2()
+            .py_1p5()
             .rounded(theme.radius)
             .cursor_pointer()
             .text_color(theme.sidebar_foreground)
@@ -94,22 +114,33 @@ impl Workspace {
                                     )),
                             ),
                     )
-                    .children(unseen_dot(&session.terminals, cx)),
+                    .children(unseen_dot(&session.terminals, cx))
+                    .when(open, |el| {
+                        el.child(
+                            div()
+                                .flex_none()
+                                .self_start()
+                                .mt(px(-2.))
+                                .mr(px(-4.))
+                                .child(
+                                    Button::new("close-session")
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(Lucide::Power)
+                                        .tooltip(tr!("session.close_hint"))
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            this.close_session(id, window, cx);
+                                        })),
+                                ),
+                        )
+                    }),
             )
-            .when(open, |el| {
-                el.child(
-                    Button::new("close-session")
-                        .outline()
-                        .xsmall()
-                        .w_full()
-                        .icon(Lucide::Power)
-                        .label(tr!("session.close"))
-                        .tooltip(tr!("session.close_hint"))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.close_session(id, window, cx);
-                        })),
-                )
+            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .can_drop(move |value, _, _| {
+                value
+                    .downcast_ref::<DraggedSession>()
+                    .is_none_or(|dragged| dragged.id != id)
             })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() == 2 {
@@ -122,6 +153,19 @@ impl Workspace {
             .drag_over::<Dragged>(move |style, _, _, _| style.bg(drop_color.opacity(0.3)))
             .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| {
                 this.move_terminal(dragged.id, id, window, cx)
+            }))
+            // Bırakılan oturum bunun yerini alır; çizgi gireceği kenardadır.
+            // Kalınlık iç boşluktan düşülür, kart kıpırdamaz.
+            .drag_over::<DraggedSession>(move |style, dragged, _, _| {
+                if dragged.rank < rank {
+                    style.border_b_2().pb(px(4.))
+                } else {
+                    style.border_t_2().pt(px(4.))
+                }
+                .border_color(drop_color)
+            })
+            .on_drop(cx.listener(move |this, dragged: &DraggedSession, _, cx| {
+                this.move_session(dragged.id, id, cx)
             }))
             .context_menu(move |menu, _, _| {
                 let (rename, toggle, delete) = (this.clone(), this.clone(), this.clone());
@@ -160,7 +204,8 @@ impl Workspace {
         let cards: Vec<_> = self
             .sessions
             .iter()
-            .map(|session| self.render_session(session, cx))
+            .enumerate()
+            .map(|(rank, session)| self.render_session(rank, session, cx))
             .collect();
         v_flex()
             .size_full()

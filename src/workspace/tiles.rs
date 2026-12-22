@@ -37,7 +37,7 @@ struct DraggedSplit {
     rank: usize,
 }
 
-fn drag_label(label: &SharedString, cx: &App) -> Div {
+pub(super) fn drag_label(label: &SharedString, cx: &App) -> Div {
     div()
         .px_2()
         .py_1()

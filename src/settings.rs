@@ -7,7 +7,6 @@ use gpui_kit::{
         button::{Button, ButtonVariant},
         h_flex,
         menu::{DropdownMenu as _, PopupMenuItem},
-        notification::Notification,
         select::{SearchableVec, Select, SelectEvent, SelectState},
         switch::Switch,
         v_flex,
@@ -21,6 +20,7 @@ use crate::{
     db::{self, HISTORY_LIMIT, HISTORY_LIMIT_KEY, Usage},
     i18n::{self, tr},
     library::{Library, now},
+    notice::{self, Notification},
     terminal::Palette,
     theme, update,
 };
@@ -173,7 +173,8 @@ impl SettingsView {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.usage = measure();
                 cx.notify();
-                window.push_notification(
+                notice::push(
+                    window,
                     match cleaned {
                         Ok(count) => Notification::success(tr!("storage.cleaned", count = count)),
                         Err(err) => Notification::error(format!("{err:#}"))
@@ -225,7 +226,8 @@ impl SettingsView {
                         cx.notify();
                     });
                     if let Some(err) = failed {
-                        window.push_notification(
+                        notice::push(
+                            window,
                             Notification::error(err.to_string()).title(tr!("storage.clean_failed")),
                             cx,
                         );
