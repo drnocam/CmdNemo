@@ -15,8 +15,8 @@ use gpui_kit::{Context, SharedString};
 use crate::backup::Backup;
 use crate::cards::{CardDetail, CardRun, Template};
 use crate::db::{
-    DeletedHistory, HistoryEntry, Op, RestoreMode, Restored, SavedCommand, Search, SearchResult,
-    SessionRow, Snapshot, Store, TerminalRow,
+    ArchivePage, DeletedHistory, HistoryEntry, Op, RestoreMode, Restored, SavedCommand, Search,
+    SearchResult, SessionRow, Snapshot, Store, TerminalRow,
 };
 use crate::i18n::tr;
 use crate::notes::{self, Note};
@@ -46,7 +46,7 @@ impl Library {
             settings: snapshot.settings.into_iter().collect(),
             specs: with_builtins(snapshot.specs),
             category_names: snapshot.category_names,
-            next_note: next_note_id(&snapshot.notes),
+            next_note: snapshot.last_note + 1,
             notes: snapshot.notes,
         }
     }
@@ -76,7 +76,7 @@ impl Library {
         self.categories = snapshot.categories;
         self.category_names = snapshot.category_names;
         self.specs = with_builtins(snapshot.specs);
-        self.next_note = self.next_note.max(next_note_id(&snapshot.notes));
+        self.next_note = self.next_note.max(snapshot.last_note + 1);
         self.notes = snapshot.notes;
         cx.notify();
     }
@@ -170,7 +170,7 @@ impl Library {
 
     // ---- Notlar ----
 
-    /// Notlar, son düzenlemeye göre sıralı değildir; sıralamayı arayüz yapar.
+    /// Arşivde olmayan notlar. Sıralı değildir; sıralamayı arayüz yapar.
     pub fn notes(&self) -> &[Note] {
         &self.notes
     }
@@ -181,29 +181,40 @@ impl Library {
         self.notes.iter().map(|note| note.overdue(today)).sum()
     }
 
+    /// Arşivin bir sayfası; veritabanı kuyruğu işlenince gelir.
+    pub fn archived_notes(&self, query: String, page: usize) -> Receiver<ArchivePage> {
+        let (tx, rx) = async_channel::bounded(1);
+        self.store.send(Op::ArchivedNotes(query, page, tx));
+        rx
+    }
+
     /// Notu ekler (kimliği 0) ya da aynı kimlikli olanın yerine koyar. Kimliği döner.
+    /// `archived` doluysa not bellekten çıkar, yalnız veritabanında durur.
     pub fn save_note(&mut self, mut note: Note, cx: &mut Context<Self>) -> i64 {
         if note.id == 0 {
             note.id = self.next_note;
             self.next_note += 1;
         }
         let id = note.id;
-        match self.notes.iter_mut().find(|slot| slot.id == id) {
-            Some(slot) => *slot = note.clone(),
-            None => self.notes.push(note.clone()),
+        let slot = self.notes.iter().position(|slot| slot.id == id);
+        match (slot, note.archived) {
+            (Some(ix), None) => self.notes[ix] = note.clone(),
+            (None, None) => self.notes.push(note.clone()),
+            (Some(ix), Some(_)) => {
+                self.notes.remove(ix);
+            }
+            (None, Some(_)) => {}
         }
         self.store.send(Op::PutNote(note));
         cx.notify();
         id
     }
 
-    /// Silinen notu döner; geri almak için [`Self::save_note`] ile aynı kimlikle konur.
-    pub fn delete_note(&mut self, id: i64, cx: &mut Context<Self>) -> Option<Note> {
-        let index = self.notes.iter().position(|note| note.id == id)?;
-        let note = self.notes.remove(index);
+    /// Arşivdeki notu da siler. Geri almak için not [`Self::save_note`] ile aynı kimlikle konur.
+    pub fn delete_note(&mut self, id: i64, cx: &mut Context<Self>) {
+        self.notes.retain(|note| note.id != id);
         self.store.send(Op::DeleteNote(id));
         cx.notify();
-        Some(note)
     }
 
     /// Silinen oturumun notları bağlantısız kalır; veritabanı tarafı oturum silinince yapılır.
@@ -419,11 +430,6 @@ impl Library {
     pub fn flush(&mut self) {
         self.store.flush();
     }
-}
-
-/// Verilen notların en büyük kimliğinden sonraki kimlik.
-fn next_note_id(notes: &[Note]) -> i64 {
-    notes.iter().map(|note| note.id).max().unwrap_or(0) + 1
 }
 
 /// Yerleşik tanımlar; veritabanındaki aynı kimlikli tanım onların yerine geçer.

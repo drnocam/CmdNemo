@@ -44,6 +44,8 @@ pub const HISTORY_LIMIT: usize = 1000;
 pub const HISTORY_LIMIT_KEY: &str = "history_limit";
 /// Boş sorguda gösterilen en çok kullanılan kayıt sayısı.
 pub const TOP_LIMIT: usize = 20;
+/// Not arşivinin bir sayfasındaki not sayısı.
+pub const ARCHIVE_PAGE: usize = 10;
 /// Bulanık aramada dönen en fazla sonuç.
 pub const SEARCH_LIMIT: usize = 100;
 
@@ -123,8 +125,10 @@ pub struct Snapshot {
     pub sessions: Vec<SessionRow>,
     /// Position, id sıralı.
     pub terminals: Vec<TerminalRow>,
-    /// Son düzenlemeye göre; sıralamayı arayüz yapar.
+    /// Arşivde olmayan notlar; sıralamayı arayüz yapar.
     pub notes: Vec<Note>,
+    /// Arşiv dahil en büyük not kimliği; not yoksa 0.
+    pub last_note: i64,
     /// Şifre kasası; parola belirlenmediyse yok.
     pub vault: Option<Sealed>,
 }
@@ -188,6 +192,22 @@ pub struct SearchResult {
     pub matching: usize,
     /// Kapsamdaki toplam (süzgeç ve sorgu yok sayılır)
     pub total: usize,
+}
+
+/// Not arşivinin bir sayfası; son arşivlenen önce.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArchivePage {
+    pub notes: Vec<Note>,
+    /// 1'den başlar; istenen sayfa artık yoksa son sayfa.
+    pub page: usize,
+    /// Sorguya uyan bütün notların sayısı.
+    pub matching: usize,
+}
+
+impl ArchivePage {
+    pub fn pages(&self) -> usize {
+        self.matching.div_ceil(ARCHIVE_PAGE).max(1)
+    }
 }
 
 /// Silinen geçmiş kaydı; geri almak için saklanır.
@@ -275,6 +295,8 @@ pub enum Op {
     /// Kimlik 0 olan not yenidir; arayüz kimliği kendisi verir.
     PutNote(Note),
     DeleteNote(i64),
+    /// Arşivde arama (boşsa hepsi) ve 1'den başlayan sayfa.
+    ArchivedNotes(String, usize, async_channel::Sender<ArchivePage>),
     Search(Search, async_channel::Sender<SearchResult>),
     Categories(async_channel::Sender<Vec<(String, usize)>>),
 }
@@ -296,7 +318,11 @@ impl Op {
     fn is_read(&self) -> bool {
         matches!(
             self,
-            Op::Search(..) | Op::Categories(_) | Op::LoadCard(..) | Op::Export(..)
+            Op::Search(..)
+                | Op::Categories(_)
+                | Op::LoadCard(..)
+                | Op::ArchivedNotes(..)
+                | Op::Export(..)
         )
     }
 }
@@ -597,7 +623,8 @@ async fn migrate(conn: &Connection) -> Result<()> {
             body TEXT NOT NULL,
             items TEXT NOT NULL,
             session_id INTEGER,
-            updated INTEGER NOT NULL
+            updated INTEGER NOT NULL,
+            archived INTEGER
         )",
         // Tek satırdır; sütunlar için bkz. vault.rs
         "CREATE TABLE IF NOT EXISTS vault (
@@ -608,6 +635,12 @@ async fn migrate(conn: &Connection) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS secrets (id INTEGER PRIMARY KEY, data BLOB NOT NULL)",
     ] {
         conn.execute(sql, ()).await?;
+    }
+    // 0.9.0 ve öncesinin notlarında arşiv sütunu yoktur.
+    let archive = "SELECT COUNT(*) FROM pragma_table_info('notes') WHERE name = 'archived'";
+    if scalar(conn, archive, ()).await? == 0 {
+        conn.execute("ALTER TABLE notes ADD COLUMN archived INTEGER", ())
+            .await?;
     }
 
     let schema = schema_version(conn).await?;
@@ -765,7 +798,8 @@ async fn load(conn: &Connection) -> Result<Snapshot> {
             },
         )
         .await?,
-        notes: load_notes(conn).await?,
+        notes: load_notes(conn, "WHERE archived IS NULL ORDER BY id", ()).await?,
+        last_note: scalar(conn, "SELECT COALESCE(MAX(id), 0) FROM notes", ()).await?,
         vault: load_vault(conn).await?,
     })
 }
@@ -825,29 +859,72 @@ async fn reset_vault(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-async fn load_notes(conn: &Connection) -> Result<Vec<Note>> {
-    select(
-        conn,
-        "SELECT id, kind, title, body, items, session_id, updated FROM notes ORDER BY id",
-        (),
-        |row| {
-            let items: String = row.get(4)?;
-            Ok(Note {
-                id: row.get(0)?,
-                kind: match row.get::<String>(1)?.as_str() {
-                    "todo" => NoteKind::Todo,
-                    _ => NoteKind::Text,
-                },
-                title: row.get(2)?,
-                body: row.get(3)?,
-                // Bozuk madde listesi açılışı engellemez; liste boş görünür.
-                items: serde_json::from_str::<Vec<TodoItem>>(&items).unwrap_or_default(),
-                session: row.get(5)?,
-                updated: row.get(6)?,
-            })
+const NOTE_COLUMNS: &str = "id, kind, title, body, items, session_id, updated, archived";
+
+/// `clause`: koşul ve sıralama.
+async fn load_notes(conn: &Connection, clause: &str, args: impl IntoParams) -> Result<Vec<Note>> {
+    let sql = format!("SELECT {NOTE_COLUMNS} FROM notes {clause}");
+    select(conn, &sql, args, note_at).await
+}
+
+fn note_at(row: &Row) -> turso::Result<Note> {
+    let items: String = row.get(4)?;
+    Ok(Note {
+        id: row.get(0)?,
+        kind: match row.get::<String>(1)?.as_str() {
+            "todo" => NoteKind::Todo,
+            _ => NoteKind::Text,
         },
-    )
-    .await
+        title: row.get(2)?,
+        body: row.get(3)?,
+        // Bozuk madde listesi açılışı engellemez; liste boş görünür.
+        items: serde_json::from_str::<Vec<TodoItem>>(&items).unwrap_or_default(),
+        session: row.get(5)?,
+        updated: row.get(6)?,
+        archived: row.get(7)?,
+    })
+}
+
+/// Arşivin istenen sayfası. Türkçe harf eşlemesi SQL'de olmadığından aramada satırlar
+/// tek tek okunup süzülür; bellekte yalnız eşleşen kimlikler ve dönen sayfa tutulur.
+async fn archived_notes(conn: &Connection, query: &str, page: usize) -> Result<ArchivePage> {
+    const ORDER: &str = "ORDER BY archived DESC, id DESC";
+    let start = |matching: usize| {
+        let page = page.clamp(1, matching.div_ceil(ARCHIVE_PAGE).max(1));
+        (page, (page - 1) * ARCHIVE_PAGE)
+    };
+    if query.trim().is_empty() {
+        let count = "SELECT COUNT(*) FROM notes WHERE archived IS NOT NULL";
+        let matching = scalar(conn, count, ()).await? as usize;
+        let (page, offset) = start(matching);
+        let clause =
+            format!("WHERE archived IS NOT NULL {ORDER} LIMIT {ARCHIVE_PAGE} OFFSET {offset}");
+        return Ok(ArchivePage {
+            notes: load_notes(conn, &clause, ()).await?,
+            page,
+            matching,
+        });
+    }
+
+    let sql = format!("SELECT {NOTE_COLUMNS} FROM notes WHERE archived IS NOT NULL {ORDER}");
+    let mut rows = conn.query(sql, ()).await?;
+    let mut ids = Vec::new();
+    while let Some(row) = rows.next().await? {
+        let note = note_at(&row)?;
+        if note.matches(query) {
+            ids.push(note.id);
+        }
+    }
+    let (page, offset) = start(ids.len());
+    let mut notes = Vec::new();
+    for id in ids.iter().skip(offset).take(ARCHIVE_PAGE) {
+        notes.extend(load_notes(conn, "WHERE id = ?1", params![*id]).await?);
+    }
+    Ok(ArchivePage {
+        notes,
+        page,
+        matching: ids.len(),
+    })
 }
 
 async fn select<P: IntoParams, T>(
@@ -1027,6 +1104,9 @@ async fn apply(conn: &Connection, op: Op) -> Result<()> {
         Op::DeleteNote(id) => {
             conn.execute("DELETE FROM notes WHERE id = ?1", params![id])
                 .await?;
+        }
+        Op::ArchivedNotes(query, page, reply) => {
+            let _ = reply.try_send(archived_notes(conn, &query, page).await?);
         }
         Op::PutTerminal(row) => put_terminal(conn, &row).await?,
         Op::DeleteTerminal(id) => {
@@ -1460,7 +1540,8 @@ async fn export(conn: &Connection, everything: bool) -> Result<Backup> {
                 |row| Ok((row.get(0)?, history_at(row, 1)?)),
             )
             .await?,
-            notes: Some(snapshot.notes),
+            // Arşiv dahil.
+            notes: Some(load_notes(conn, "ORDER BY id", ()).await?),
             vault: snapshot.vault,
         })
     } else {
@@ -1660,8 +1741,8 @@ async fn put_note(conn: &Connection, note: &Note) -> Result<()> {
         NoteKind::Todo => "todo",
     };
     conn.execute(
-        "INSERT OR REPLACE INTO notes (id, kind, title, body, items, session_id, updated)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT OR REPLACE INTO notes (id, kind, title, body, items, session_id, updated, archived)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             note.id,
             kind,
@@ -1669,7 +1750,8 @@ async fn put_note(conn: &Connection, note: &Note) -> Result<()> {
             note.body.as_str(),
             items,
             note.session.map_or(Value::Null, Value::from),
-            note.updated
+            note.updated,
+            note.archived.map_or(Value::Null, Value::from)
         ],
     )
     .await?;
@@ -2806,6 +2888,78 @@ mod tests {
         assert_eq!(snapshot.notes[0].id, 2);
     }
 
+    fn archive(store: &Store, query: &str, page: usize) -> ArchivePage {
+        ask(store, |tx| Op::ArchivedNotes(query.into(), page, tx))
+    }
+
+    fn archived(id: i64, title: &str, session: Option<i64>) -> Note {
+        Note {
+            archived: Some(100 + id),
+            ..note(id, title, session)
+        }
+    }
+
+    fn ids(page: &ArchivePage) -> Vec<i64> {
+        page.notes.iter().map(|note| note.id).collect()
+    }
+
+    #[test]
+    fn archive_is_paged_searched_and_left_out_of_the_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        let (store, _) = open(&path);
+        store.send(Op::PutNote(note(1, "etkin", None)));
+        for id in 2..=26 {
+            let title = if id % 2 == 0 { "Çilek" } else { "elma" };
+            store.send(Op::PutNote(archived(id, title, Some(5))));
+        }
+        store.send(Op::DeleteSession(5));
+
+        let first = archive(&store, "", 1);
+        assert_eq!((first.matching, first.pages()), (25, 3));
+        assert_eq!(ids(&first), (17..=26).rev().collect::<Vec<_>>());
+        assert!(first.notes.iter().all(|note| note.session.is_none()));
+        // Olmayan sayfa yerine son sayfa.
+        let last = archive(&store, " ", 9);
+        assert_eq!((last.page, ids(&last)), (3, vec![6, 5, 4, 3, 2]));
+
+        let found = archive(&store, "cilek", 2);
+        assert_eq!((found.matching, found.page), (13, 2));
+        assert_eq!(ids(&found), vec![6, 4, 2]);
+        assert_eq!(archive(&store, "etkin", 1).matching, 0);
+
+        // Arşivden çıkan not yeniden bellektedir.
+        store.send(Op::PutNote(note(3, "elma", None)));
+        assert_eq!(archive(&store, "", 1).matching, 24);
+        drop(store);
+        let (_, snapshot) = open(&path);
+        assert_eq!(
+            snapshot.notes,
+            vec![note(1, "etkin", None), note(3, "elma", None)]
+        );
+        assert_eq!(snapshot.last_note, 26);
+    }
+
+    #[test]
+    fn notes_table_without_archive_column_is_upgraded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        let (store, _) = open(&path);
+        store.send(Op::PutNote(note(1, "eski", None)));
+        drop(store);
+        block_on(async {
+            let (_db, conn) = connect(Some(&path)).await.unwrap();
+            conn.execute("ALTER TABLE notes DROP COLUMN archived", ())
+                .await
+                .unwrap();
+        });
+
+        let (store, snapshot) = open(&path);
+        assert_eq!(snapshot.notes, vec![note(1, "eski", None)]);
+        store.send(Op::PutNote(archived(1, "eski", None)));
+        assert_eq!(ids(&archive(&store, "", 1)), vec![1]);
+    }
+
     #[test]
     fn deleting_a_session_keeps_and_unlinks_its_notes() {
         let dir = tempfile::tempdir().unwrap();
@@ -2827,6 +2981,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = used_store(&dir.path().join("a.db"));
         source.send(Op::PutNote(note(1, "not", Some(7))));
+        source.send(Op::PutNote(archived(2, "arşiv", None)));
         let file = dir.path().join("yedek.cnemo");
         export(&source, true).write(&file, None).unwrap();
         let backup = read_backup(&file);
@@ -2839,8 +2994,12 @@ mod tests {
         restore(&store, &backup, RestoreMode::Replace(safety)).unwrap();
         drop(store);
 
-        let (_, snapshot) = open(&path);
+        let (store, snapshot) = open(&path);
         assert_eq!(snapshot.notes, vec![note(1, "not", Some(7))]);
+        assert_eq!(
+            archive(&store, "", 1).notes,
+            vec![archived(2, "arşiv", None)]
+        );
     }
 
     #[test]

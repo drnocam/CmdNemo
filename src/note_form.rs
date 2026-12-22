@@ -33,6 +33,8 @@ pub struct NoteForm {
     /// 0: yeni not.
     id: i64,
     kind: NoteKind,
+    /// Arşivdeki not düzenlenince arşivde kalır.
+    archived: Option<i64>,
     title: Entity<InputState>,
     /// Yalnız metin notunda.
     body: Option<Entity<TextareaState>>,
@@ -136,6 +138,7 @@ impl NoteForm {
             library,
             id: note.id,
             kind: note.kind,
+            archived: note.archived,
             title,
             body,
             rows: Vec::new(),
@@ -254,6 +257,7 @@ impl NoteForm {
             items,
             session: self.session,
             updated: now(),
+            archived: self.archived,
         };
         self.library
             .update(cx, |library, cx| library.save_note(note, cx));

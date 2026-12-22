@@ -114,6 +114,8 @@ Ayrıca:
 - İstersen notu bir oturuma bağla, *Bu oturum* ile yalnız onun notlarını gör. Oturumu silersen
   not kalır.
 - Arama başlıklara, metne ve maddelere bakar. Silinen not *Geri al* ile döner.
+- Karttaki kutu simgesi notu *Arşiv* sekmesine kaldırır. Arşivin kendi araması vardır, notlar
+  onar onar sayfalanır ve gecikmiş sayılmaz. Aynı simge notu geri getirir.
 
 ### Şifrelerim: kilitli kasa
 
@@ -207,7 +209,7 @@ Yeni sürüm çıkınca başlık çubuğunda **Güncelle** düğmesi belirir. *�
 GitHub'dan indirilir, SHA-256 sağlaması doğrulanır ve programın yerine kurulur; sen yeniden
 başlatana kadar terminallerin çalışmaya devam eder.
 
-Denetim açılıştan hemen sonra, en çok günde bir kez yapılır ve GitHub'a program sürümünden
+Denetim her açılıştan hemen sonra, açık kaldıkça da günde bir yapılır; GitHub'a program sürümünden
 başka bilgi gönderilmez. Ayarlar'dan kapatabilir, Hakkında penceresinden istediğin an elle
 denetleyebilirsin. 0.1.0 sürümünde bu özellik yoktur; ondan sonrakini bir kez elle kur.
 

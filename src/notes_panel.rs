@@ -1,11 +1,12 @@
 //! Sağ panelin notlar sekmesi: arama, oturum ve gecikme süzgeçleri ile not
 //! kartları. Notlar bellekteki listeden süzülüp sıralanır; düzenleme formu
-//! [`note_form`] içindedir.
+//! [`note_form`] içindedir. Arşiv sekmesinin kendi araması vardır; listesi
+//! veritabanından sayfa sayfa gelir ve yalnız açık sayfa bellekte durur.
 
 use gpui_kit::{
     assets::IconName as Lucide,
     component::{
-        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         h_flex,
@@ -21,20 +22,32 @@ use gpui_kit::{
 };
 
 use crate::{
+    db::{ARCHIVE_PAGE, ArchivePage},
     i18n::{Language, tr},
     library::{Library, ago, now},
     note_form,
     notes::{self, Note, NoteKind},
 };
 
+#[derive(Clone, Copy, PartialEq)]
+enum View {
+    All,
+    Session,
+    Archive,
+}
+
 pub struct NotesPanel {
     library: Entity<Library>,
     search: Entity<InputState>,
+    archive_search: Entity<InputState>,
     /// Açık olan oturum; yoksa "Bu oturum" süzgeci kullanılamaz.
     session: Option<(i64, SharedString)>,
     /// Tüm oturumlar, not kartındaki ad ve formdaki seçim için.
     sessions: Vec<(i64, SharedString)>,
-    only_session: bool,
+    view: View,
+    /// Arşivin açık sayfası; yüklenene kadar ve öteki sekmelerde yok.
+    archive: Option<ArchivePage>,
+    _archive_load: Option<Task<()>>,
     only_overdue: bool,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
@@ -43,16 +56,27 @@ pub struct NotesPanel {
 impl NotesPanel {
     pub fn new(library: Entity<Library>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("note.search")));
+        let archive_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("note.archive_search")));
         let subscriptions = vec![
             cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     cx.notify();
                 }
             }),
+            cx.subscribe(&archive_search, |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.load_archive(1, cx);
+                }
+            }),
             cx.observe(&library, |this, library, cx| {
                 // Son geciken madde de bitince süzgeç boş listede takılı kalmasın.
                 if this.only_overdue && library.read(cx).overdue_count() == 0 {
                     this.only_overdue = false;
+                }
+                if this.view == View::Archive {
+                    let page = this.archive.as_ref().map_or(1, |archive| archive.page);
+                    this.load_archive(page, cx);
                 }
                 cx.notify();
             }),
@@ -61,14 +85,20 @@ impl NotesPanel {
                 this.search.update(cx, |search, cx| {
                     search.set_placeholder(tr!("note.search"), window, cx)
                 });
+                this.archive_search.update(cx, |search, cx| {
+                    search.set_placeholder(tr!("note.archive_search"), window, cx)
+                });
             }),
         ];
         Self {
             library,
             search,
+            archive_search,
             session: None,
             sessions: Vec::new(),
-            only_session: false,
+            view: View::All,
+            archive: None,
+            _archive_load: None,
             only_overdue: false,
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
@@ -85,8 +115,8 @@ impl NotesPanel {
         if self.session == current && self.sessions == sessions {
             return;
         }
-        if current.is_none() {
-            self.only_session = false;
+        if current.is_none() && self.view == View::Session {
+            self.view = View::All;
         }
         self.session = current;
         self.sessions = sessions;
@@ -99,17 +129,63 @@ impl NotesPanel {
             self.search
                 .update(cx, |search, cx| search.set_value("", window, cx));
         }
-        self.only_session = false;
         self.only_overdue = true;
+        self.set_view(View::All, cx);
+    }
+
+    fn set_view(&mut self, view: View, cx: &mut Context<Self>) {
+        if self.view != view {
+            self.view = view;
+            self.archive = None;
+            self._archive_load = None;
+            self.scroll.set_offset(Point::default());
+            if view == View::Archive {
+                self.load_archive(1, cx);
+            }
+        }
         cx.notify();
+    }
+
+    /// Arşivin sayfasını arama metnine göre ister; gelene kadar eski sayfa görünür.
+    fn load_archive(&mut self, page: usize, cx: &mut Context<Self>) {
+        let query = self.archive_search.read(cx).value().to_string();
+        let rx = self.library.read(cx).archived_notes(query, page);
+        // Yeni görev eskisinin yerini alır; eski yanıt yenisinin üstüne yazamaz.
+        self._archive_load = Some(cx.spawn(async move |this, cx| {
+            if let Ok(archive) = rx.recv().await {
+                let _ = this.update(cx, |this, cx| {
+                    if this.archive.as_ref().map(|old| old.page) != Some(archive.page) {
+                        this.scroll.set_offset(Point::default());
+                    }
+                    this.archive = Some(archive);
+                    cx.notify();
+                });
+            }
+        }));
+    }
+
+    /// Bellekteki ya da arşivin açık sayfasındaki not.
+    fn find(&self, id: i64, cx: &App) -> Option<Note> {
+        let archived = self.archive.iter().flat_map(|archive| &archive.notes);
+        self.library
+            .read(cx)
+            .notes()
+            .iter()
+            .chain(archived)
+            .find(|note| note.id == id)
+            .cloned()
     }
 
     fn session_id(&self) -> Option<i64> {
         self.session.as_ref().map(|(id, _)| *id)
     }
 
-    /// Süzgeçlerden geçen notlar, sıralı.
+    /// Süzgeçlerden geçen notlar, sıralı; arşivde açık sayfa.
     fn visible(&self, cx: &App) -> Vec<Note> {
+        if self.view == View::Archive {
+            let archive = self.archive.as_ref();
+            return archive.map_or_else(Vec::new, |archive| archive.notes.clone());
+        }
         let today = notes::today();
         let query = self.search.read(cx).value();
         let library = self.library.read(cx);
@@ -117,7 +193,7 @@ impl NotesPanel {
         notes::sorted(library.notes(), today)
             .into_iter()
             .filter(|note| match session {
-                Some(id) if self.only_session => note.session == Some(id),
+                Some(id) if self.view == View::Session => note.session == Some(id),
                 _ => true,
             })
             .filter(|note| !self.only_overdue || note.overdue(today) > 0)
@@ -128,9 +204,13 @@ impl NotesPanel {
 
     /// Yeni not; "Bu oturum" süzgecindeyken bu oturuma bağlanır.
     fn add(&mut self, kind: NoteKind, window: &mut Window, cx: &mut Context<Self>) {
+        // Yeni not arşivde görünmez.
+        if self.view == View::Archive {
+            self.set_view(View::All, cx);
+        }
         let note = Note {
             kind,
-            session: if self.only_session {
+            session: if self.view == View::Session {
                 self.session_id()
             } else {
                 None
@@ -147,13 +227,7 @@ impl NotesPanel {
     }
 
     fn edit(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        let note = self
-            .library
-            .read(cx)
-            .notes()
-            .iter()
-            .find(|note| note.id == id)
-            .cloned();
+        let note = self.find(id, cx);
         if let Some(note) = note {
             note_form::open(
                 self.library.clone(),
@@ -167,13 +241,7 @@ impl NotesPanel {
 
     /// Maddenin tamamlandı durumunu değiştirir ve hemen kaydeder. Not zamanı değişmez.
     fn toggle_item(&mut self, id: i64, ix: usize, cx: &mut Context<Self>) {
-        let note = self
-            .library
-            .read(cx)
-            .notes()
-            .iter()
-            .find(|note| note.id == id)
-            .cloned();
+        let note = self.find(id, cx);
         let Some(mut note) = note else {
             return;
         };
@@ -186,25 +254,53 @@ impl NotesPanel {
 
     /// Hemen siler; geri alma bildirimi notu aynı kimlikle geri koyar.
     fn delete(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
-        let deleted = self
-            .library
-            .update(cx, |library, cx| library.delete_note(id, cx));
-        let Some(deleted) = deleted else {
+        let Some(note) = self.find(id, cx) else {
             return;
         };
-        let deleted = std::rc::Rc::new(deleted);
+        self.library
+            .update(cx, |library, cx| library.delete_note(id, cx));
+        self.notify_undo(tr!("note.deleted"), note, window, cx);
+    }
+
+    /// Arşive kaldırır; arşivdeyse çıkarır.
+    fn toggle_archived(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(note) = self.find(id, cx) else {
+            return;
+        };
+        let (archived, text) = match note.archived {
+            Some(_) => (None, tr!("note.unarchived")),
+            None => (Some(now()), tr!("note.archived")),
+        };
+        let changed = Note {
+            archived,
+            ..note.clone()
+        };
+        self.library
+            .update(cx, |library, cx| library.save_note(changed, cx));
+        self.notify_undo(text, note, window, cx);
+    }
+
+    /// "Geri al" düğmesi notu önceki hâliyle yeniden kaydeder.
+    fn notify_undo(
+        &self,
+        text: SharedString,
+        previous: Note,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let previous = std::rc::Rc::new(previous);
         let library = self.library.clone();
         window.push_notification(
-            Notification::info(tr!("note.deleted"))
+            Notification::info(text)
                 .action(move |_, _, cx| {
-                    let (library, deleted) = (library.clone(), deleted.clone());
+                    let (library, previous) = (library.clone(), previous.clone());
                     Button::new("undo")
                         .label(tr!("command.undo"))
                         .small()
                         .outline()
                         .on_click(cx.listener(move |toast, _, window, cx| {
                             library.update(cx, |library, cx| {
-                                library.save_note((*deleted).clone(), cx)
+                                library.save_note((*previous).clone(), cx)
                             });
                             toast.dismiss(window, cx);
                         }))
@@ -215,10 +311,14 @@ impl NotesPanel {
     }
 
     fn render_empty(&self, cx: &App) -> impl IntoElement {
-        let text = if self.library.read(cx).notes().is_empty() {
-            tr!("note.none")
-        } else {
-            tr!("note.no_match")
+        let text = match self.view {
+            View::Archive if self.archive.is_none() => SharedString::default(),
+            View::Archive if self.archive_search.read(cx).value().trim().is_empty() => {
+                tr!("note.archive_empty")
+            }
+            View::Archive => tr!("note.archive_no_match"),
+            _ if self.library.read(cx).notes().is_empty() => tr!("note.none"),
+            _ => tr!("note.no_match"),
         };
         v_flex()
             .size_full()
@@ -231,11 +331,66 @@ impl NotesPanel {
             .child(text)
     }
 
+    /// Arşiv tek sayfaya sığmıyorsa altındaki sayfa çubuğu.
+    fn render_pages(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let archive = self.archive.as_ref()?;
+        if archive.pages() < 2 {
+            return None;
+        }
+        let first = (archive.page - 1) * ARCHIVE_PAGE + 1;
+        let last = first + archive.notes.len().saturating_sub(1);
+        let page = archive.page;
+        let turn = |id: &'static str, icon: IconName, target: usize| {
+            Button::new(id)
+                .icon(icon)
+                .ghost()
+                .small()
+                .on_click(cx.listener(move |this, _, _, cx| this.load_archive(target, cx)))
+        };
+        Some(
+            h_flex()
+                .flex_none()
+                .justify_between()
+                .items_center()
+                .pl_3()
+                .border_t_1()
+                .border_color(cx.theme().sidebar_border)
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(tr!(
+                            "note.archive_range",
+                            first = first,
+                            last = last,
+                            count = archive.matching
+                        )),
+                )
+                .child(
+                    h_flex()
+                        .p_2()
+                        .gap_1()
+                        .child(
+                            turn("prev", IconName::ChevronLeft, page - 1)
+                                .tooltip(tr!("note.previous_page"))
+                                .disabled(page <= 1),
+                        )
+                        .child(
+                            turn("next", IconName::ChevronRight, page + 1)
+                                .tooltip(tr!("note.next_page"))
+                                .disabled(page >= archive.pages()),
+                        ),
+                ),
+        )
+    }
+
     fn render_card(&self, note: &Note, cx: &mut Context<Self>) -> AnyElement {
         let today = notes::today();
         let (danger, muted) = (cx.theme().danger, cx.theme().muted_foreground);
         let id = note.id;
-        let overdue = note.overdue(today) > 0;
+        // Arşivdeki maddeler gecikmiş sayılmaz.
+        let archived = note.archived.is_some();
+        let overdue = !archived && note.overdue(today) > 0;
         let kind_icon = match note.kind {
             NoteKind::Text => Lucide::StickyNote,
             NoteKind::Todo => Lucide::ListTodo,
@@ -263,6 +418,26 @@ impl NotesPanel {
                     .xsmall()
                     .tooltip(tr!("note.edit"))
                     .on_click(cx.listener(move |this, _, window, cx| this.edit(id, window, cx))),
+            )
+            .child(
+                Button::new(SharedString::from(format!("note-archive-{id}")))
+                    .icon(if archived {
+                        Lucide::ArchiveRestore
+                    } else {
+                        Lucide::Archive
+                    })
+                    .ghost()
+                    .xsmall()
+                    .tooltip(if archived {
+                        tr!("note.unarchive")
+                    } else {
+                        tr!("note.archive")
+                    })
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| {
+                            this.toggle_archived(id, window, cx)
+                        }),
+                    ),
             )
             .child(
                 Button::new(SharedString::from(format!("note-delete-{id}")))
@@ -294,7 +469,7 @@ impl NotesPanel {
                         )
                     })
                     .children(note.items.iter().enumerate().map(|(ix, item)| {
-                        let item_overdue = item.is_overdue(today);
+                        let item_overdue = !archived && item.is_overdue(today);
                         let due = item.due.map(|due| {
                             let text = due.strftime(format.as_ref()).to_string();
                             if item_overdue {
@@ -371,7 +546,12 @@ impl Render for NotesPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let overdue = self.library.read(cx).overdue_count();
         let session = self.session_id();
-        let scope = usize::from(session.is_some() && self.only_session);
+        let view = self.view;
+        let search = if view == View::Archive {
+            &self.archive_search
+        } else {
+            &self.search
+        };
         let notes = self.visible(cx);
         let this = cx.entity().downgrade();
         let chip_active = self.only_overdue;
@@ -418,7 +598,7 @@ impl Render for NotesPanel {
                     )
                     .child(
                         div().w_full().min_w_0().child(
-                            Input::new(&self.search)
+                            Input::new(search)
                                 .small()
                                 .cleanable(true)
                                 .prefix(Icon::new(IconName::Search).small()),
@@ -429,7 +609,7 @@ impl Render for NotesPanel {
                             .segmented()
                             .small()
                             .w_full()
-                            .selected_index(scope)
+                            .selected_index(view as usize)
                             .child(Tab::new().flex_1().label(tr!("note.all_sessions")))
                             .child(
                                 Tab::new()
@@ -437,12 +617,17 @@ impl Render for NotesPanel {
                                     .disabled(session.is_none())
                                     .label(tr!("note.this_session")),
                             )
+                            .child(Tab::new().flex_1().label(tr!("note.archive_tab")))
                             .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                                this.only_session = *ix == 1 && this.session_id().is_some();
-                                cx.notify();
+                                let view = match *ix {
+                                    1 if this.session_id().is_some() => View::Session,
+                                    2 => View::Archive,
+                                    _ => View::All,
+                                };
+                                this.set_view(view, cx);
                             })),
                     )
-                    .when(overdue > 0, |el| {
+                    .when(overdue > 0 && view != View::Archive, |el| {
                         el.child(
                             h_flex().child(
                                 Button::new("note-overdue")
@@ -475,5 +660,6 @@ impl Render for NotesPanel {
                     .into_any_element()
                 }
             }))
+            .children(self.render_pages(cx))
     }
 }

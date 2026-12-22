@@ -1,5 +1,6 @@
 //! Notlar: metin notları ve yapılacaklar listeleri. Bir not isteğe bağlı olarak
 //! bir oturuma bağlanır. Notlar bellekte tutulur; sıralama ve arama burada yapılır.
+//! Arşivdekiler belleğe alınmaz, veritabanından sayfa sayfa okunur.
 
 use std::{cmp::Reverse, iter};
 
@@ -38,6 +39,9 @@ pub struct Note {
     pub session: Option<i64>,
     /// Son düzenleme zamanı (ms).
     pub updated: i64,
+    /// Arşive kaldırılma zamanı (ms); `None`: arşivde değil.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archived: Option<i64>,
 }
 
 impl TodoItem {

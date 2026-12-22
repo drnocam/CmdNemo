@@ -1,6 +1,6 @@
 //! GitHub'daki yeni sürümü haber verir, istenince indirip kurar.
 //!
-//! Açılıştan biraz sonra ve program açık kaldıkça günde bir kez kendiliğinden denetlenir.
+//! Her açılıştan biraz sonra, program açık kaldıkça da günde bir kez kendiliğinden denetlenir.
 //! Kurulum yalnız kullanıcı isteyince yapılır; çalışan terminallere dokunmaz, yeni sürüm
 //! sonraki açılışta geçerli olur.
 
@@ -39,15 +39,13 @@ const FIRST_CHECK: Duration = Duration::from_secs(10);
 /// durduğundan tek bir günlük bekleme yerine saat başı takvime bakılır; ağ yokken
 /// başarısız olan denetim de böylece bir saat sonra yinelenir.
 const TICK: Duration = Duration::from_secs(60 * 60);
-/// İki denetim arasındaki süre (ms).
+/// Program açık kaldıkça iki denetim arasındaki süre (ms).
 const EVERY: i64 = 24 * 60 * 60 * 1000;
 /// Paket bundan büyükse indirme kesilir.
 const MAX_PACKAGE: u64 = 300 * 1024 * 1024;
 
 const ENABLED: &str = "update_check";
 const CHECKED_AT: &str = "update_checked_at";
-/// Bulunup henüz kurulmamış olabilecek sürüm.
-const FOUND: &str = "update_found";
 
 type Version = (u64, u64, u64);
 
@@ -144,12 +142,11 @@ impl Updater {
         }
     }
 
+    /// Açılıştaki ilk denetim vaktine bakmaz.
     fn check_if_due(&mut self, first: bool, cx: &mut Context<Self>) {
         let library = self.library.read(cx);
         let last = library.setting(CHECKED_AT).and_then(|at| at.parse().ok());
-        // Önceki açılışta bulunan sürüm kurulmadıysa bir gün beklemeden yine gösterilsin.
-        let waiting = first && library.setting(FOUND).is_some_and(is_newer);
-        if enabled(library) && (waiting || is_due(last, now())) {
+        if enabled(library) && (first || is_due(last, now())) {
             self.check(false, cx);
         }
     }
@@ -180,7 +177,6 @@ impl Updater {
             Ok(release) => {
                 self.library.update(cx, |library, _| {
                     library.set_setting(CHECKED_AT, now());
-                    library.set_setting(FOUND, &release.version);
                 });
                 self.state = if is_newer(&release.version) {
                     State::Available(release)

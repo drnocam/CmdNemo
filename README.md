@@ -116,6 +116,8 @@ There is more:
 - Tie a note to a session if you like, and use *This session* to see only its notes. Deleting
   the session keeps the note.
 - Search covers titles, text and to-do items. A deleted note can be brought back with *Undo*.
+- The box icon on a note moves it to the *Archive* tab. Archived notes have their own search, are
+  listed ten to a page and are not counted as overdue. The same icon brings a note back.
 
 ### Passwords: a locked vault
 
@@ -208,7 +210,7 @@ When a new version is out, an **Update** button appears in the title bar. *Downl
 install* fetches the package from GitHub, verifies its SHA-256 checksum and replaces the
 program; your terminals keep running until you choose to restart.
 
-The check runs shortly after startup, at most once a day, and sends GitHub nothing but the
+The check runs shortly after every startup, then once a day while open, and sends GitHub only the
 app version. Turn it off in Settings, or check by hand any time from the About window.
 Version 0.1.0 does not have this feature, so install the one after it by hand once.
 

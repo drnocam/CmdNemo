@@ -56,6 +56,8 @@ rust_i18n::i18n!("locales", fallback = "en");
 icon_assets!(
     ExtraIcons,
     [
+        Archive,
+        ArchiveRestore,
         Bell,
         BookmarkPlus,
         ClipboardPaste,
