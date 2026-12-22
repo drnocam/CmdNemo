@@ -210,6 +210,17 @@ impl Library {
         id
     }
 
+    /// Notu listede `target` notunun hemen üstüne ya da altına taşır.
+    pub fn move_note(&mut self, id: i64, target: i64, above: bool, cx: &mut Context<Self>) {
+        for (id, order) in notes::reordered(&self.notes, id, target, above) {
+            if let Some(note) = self.notes.iter_mut().find(|note| note.id == id) {
+                note.order = order;
+                self.store.send(Op::PutNote(note.clone()));
+            }
+        }
+        cx.notify();
+    }
+
     /// Arşivdeki notu da siler. Geri almak için not [`Self::save_note`] ile aynı kimlikle konur.
     pub fn delete_note(&mut self, id: i64, cx: &mut Context<Self>) {
         self.notes.retain(|note| note.id != id);

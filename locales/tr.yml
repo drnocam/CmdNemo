@@ -516,6 +516,8 @@ note:
   archive_range: "%{first}–%{last} / %{count}"
   previous_page: "Önceki sayfa"
   next_page: "Sıradaki sayfa"
+  move_up: "Yukarı taşı"
+  move_down: "Aşağı taşı"
   title_label: "Başlık"
   title_hint: "Başlık (isteğe bağlı)"
   body_label: "Metin"

@@ -262,6 +262,38 @@ impl NotesPanel {
         self.notify_undo(tr!("note.deleted"), note, window, cx);
     }
 
+    /// Kartın yukarı ve aşağı düğmeleri. Komşu, görünen listedeki nottur; geciken
+    /// notlar hep üstte durduğundan iki öbek arasında taşınmaz.
+    fn render_moves(&self, notes: &[Note], ix: usize, cx: &mut Context<Self>) -> [Button; 2] {
+        let today = notes::today();
+        let id = notes[ix].id;
+        let late = |note: &Note| note.overdue(today) > 0;
+        [true, false].map(|up| {
+            let near = if up { ix.checked_sub(1) } else { Some(ix + 1) };
+            let target = near
+                .and_then(|near| notes.get(near))
+                .filter(|near| late(near) == late(&notes[ix]))
+                .map(|near| near.id);
+            let (name, icon, hint) = if up {
+                ("up", IconName::ArrowUp, tr!("note.move_up"))
+            } else {
+                ("down", IconName::ArrowDown, tr!("note.move_down"))
+            };
+            Button::new(SharedString::from(format!("note-{name}-{id}")))
+                .icon(icon)
+                .ghost()
+                .xsmall()
+                .tooltip(hint)
+                .disabled(target.is_none())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(target) = target {
+                        this.library
+                            .update(cx, |library, cx| library.move_note(id, target, up, cx));
+                    }
+                }))
+        })
+    }
+
     /// Arşive kaldırır; arşivdeyse çıkarır.
     fn toggle_archived(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(note) = self.find(id, cx) else {
@@ -384,7 +416,8 @@ impl NotesPanel {
         )
     }
 
-    fn render_card(&self, note: &Note, cx: &mut Context<Self>) -> AnyElement {
+    fn render_card(&self, notes: &[Note], ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let note = &notes[ix];
         let today = notes::today();
         let (danger, muted) = (cx.theme().danger, cx.theme().muted_foreground);
         let id = note.id;
@@ -411,6 +444,10 @@ impl NotesPanel {
                     .child(note.title.clone())
                     .on_click(cx.listener(move |this, _, window, cx| this.edit(id, window, cx))),
             )
+            // Arşivin sırası arşivlenme zamanıdır.
+            .when(!archived, |el| {
+                el.children(self.render_moves(notes, ix, cx))
+            })
             .child(
                 Button::new(SharedString::from(format!("note-edit-{id}")))
                     .icon(Lucide::Pencil)
@@ -654,7 +691,7 @@ impl Render for NotesPanel {
                             .p_2()
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)
-                            .children(notes.iter().map(|note| self.render_card(note, cx))),
+                            .children((0..notes.len()).map(|ix| self.render_card(&notes, ix, cx))),
                     )
                     .vertical_scrollbar(&self.scroll)
                     .into_any_element()

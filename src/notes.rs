@@ -39,6 +39,8 @@ pub struct Note {
     pub session: Option<i64>,
     /// Son düzenleme zamanı (ms).
     pub updated: i64,
+    /// Elle sıralamadaki yeri; büyük olan önce. 0 ise yerine `updated` geçer.
+    pub order: i64,
     /// Arşive kaldırılma zamanı (ms); `None`: arşivde değil.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archived: Option<i64>,
@@ -52,6 +54,15 @@ impl TodoItem {
 }
 
 impl Note {
+    /// Listedeki yeri; bkz. [`Note::order`].
+    pub fn rank(&self) -> i64 {
+        if self.order == 0 {
+            self.updated
+        } else {
+            self.order
+        }
+    }
+
     /// Geçmiş maddelerin sayısı; metin notlarında her zaman 0.
     pub fn overdue(&self, today: Date) -> usize {
         match self.kind {
@@ -83,17 +94,44 @@ pub fn today() -> Date {
     jiff::ZonedDateTime::now().date()
 }
 
-/// Önce geçmiş maddesi olanlar, sonra son düzenlemeye göre (yenisi önce).
+/// Önce geçmiş maddesi olanlar, sonra kullanıcının sırası; yeni not üsttedir.
 pub fn sorted(notes: &[Note], today: Date) -> Vec<&Note> {
     let mut sorted: Vec<&Note> = notes.iter().collect();
     sorted.sort_by_key(|note| {
         (
             Reverse(note.overdue(today) > 0),
-            Reverse(note.updated),
+            Reverse(note.rank()),
             Reverse(note.id),
         )
     });
     sorted
+}
+
+/// Notu `target` notunun hemen üstüne (`above`) ya da altına taşır. Yeri değişen
+/// notların kimliğini ve yeni `order` değerini döner; ötekiler olduğu gibi kalır.
+pub fn reordered(notes: &[Note], id: i64, target: i64, above: bool) -> Vec<(i64, i64)> {
+    let mut list: Vec<&Note> = notes.iter().collect();
+    list.sort_by_key(|note| (Reverse(note.rank()), Reverse(note.id)));
+    let ranks: Vec<i64> = list.iter().map(|note| note.rank()).collect();
+    let Some(from) = list.iter().position(|note| note.id == id) else {
+        return Vec::new();
+    };
+    let moved = list.remove(from);
+    let Some(to) = list.iter().position(|note| note.id == target) else {
+        return Vec::new();
+    };
+    list.insert(if above { to } else { to + 1 }, moved);
+
+    // Yerlerin değerleri korunur; eşit olanlar alttan yukarı ayrıştırılır.
+    let mut below = 0;
+    let mut changed = Vec::new();
+    for (note, rank) in list.iter().zip(ranks).rev() {
+        below = rank.max(below + 1);
+        if note.rank() != below {
+            changed.push((note.id, below));
+        }
+    }
+    changed
 }
 
 #[cfg(test)]
@@ -150,6 +188,32 @@ mod tests {
             ],
         );
         assert_eq!(list.overdue(today), 2);
+    }
+
+    #[test]
+    fn moved_notes_keep_the_rest_in_order() {
+        let mut notes = vec![
+            todo(1, 5, Vec::new()),
+            todo(2, 5, Vec::new()),
+            todo(3, 9, Vec::new()),
+            todo(4, 0, Vec::new()),
+        ];
+        let mut go = |id, target, above| {
+            for (id, order) in reordered(&notes, id, target, above) {
+                notes.iter_mut().find(|n| n.id == id).unwrap().order = order;
+            }
+            let ids: Vec<i64> = sorted(&notes, date(2026, 5, 10))
+                .iter()
+                .map(|n| n.id)
+                .collect();
+            ids
+        };
+        assert_eq!(go(1, 2, true), [3, 1, 2, 4]);
+        assert_eq!(go(3, 1, false), [1, 3, 2, 4]);
+        // Aradaki not süzgeçle gizliyken iki sıra birden atlanır.
+        assert_eq!(go(4, 3, true), [1, 4, 3, 2]);
+        assert_eq!(go(1, 2, false), [4, 3, 2, 1]);
+        assert_eq!(go(1, 99, true), [4, 3, 2, 1]);
     }
 
     #[test]

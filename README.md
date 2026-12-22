@@ -116,6 +116,8 @@ There is more:
 - Tie a note to a session if you like, and use *This session* to see only its notes. Deleting
   the session keeps the note.
 - Search covers titles, text and to-do items. A deleted note can be brought back with *Undo*.
+- New notes go on top; the arrows on a note move it up or down. Lists with overdue items always stay
+  above the rest.
 - The box icon on a note moves it to the *Archive* tab. Archived notes have their own search, are
   listed ten to a page and are not counted as overdue. The same icon brings a note back.
 

@@ -33,6 +33,8 @@ pub struct NoteForm {
     /// 0: yeni not.
     id: i64,
     kind: NoteKind,
+    /// Düzenlenen notun listedeki yeri değişmez.
+    order: i64,
     /// Arşivdeki not düzenlenince arşivde kalır.
     archived: Option<i64>,
     title: Entity<InputState>,
@@ -138,6 +140,7 @@ impl NoteForm {
             library,
             id: note.id,
             kind: note.kind,
+            order: note.rank(),
             archived: note.archived,
             title,
             body,
@@ -257,6 +260,8 @@ impl NoteForm {
             items,
             session: self.session,
             updated: now(),
+            // Yeni notta 0'dır; kayıt zamanı yerine geçer, not en üste gelir.
+            order: self.order,
             archived: self.archived,
         };
         self.library

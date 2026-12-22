@@ -624,7 +624,8 @@ async fn migrate(conn: &Connection) -> Result<()> {
             items TEXT NOT NULL,
             session_id INTEGER,
             updated INTEGER NOT NULL,
-            archived INTEGER
+            archived INTEGER,
+            sort_order INTEGER NOT NULL DEFAULT 0
         )",
         // Tek satırdır; sütunlar için bkz. vault.rs
         "CREATE TABLE IF NOT EXISTS vault (
@@ -636,11 +637,16 @@ async fn migrate(conn: &Connection) -> Result<()> {
     ] {
         conn.execute(sql, ()).await?;
     }
-    // 0.9.0 ve öncesinin notlarında arşiv sütunu yoktur.
-    let archive = "SELECT COUNT(*) FROM pragma_table_info('notes') WHERE name = 'archived'";
-    if scalar(conn, archive, ()).await? == 0 {
-        conn.execute("ALTER TABLE notes ADD COLUMN archived INTEGER", ())
-            .await?;
+    // Notlara sonradan eklenen sütunlar: 1.0.0'da arşiv, ardından elle sıralama.
+    for (name, kind) in [
+        ("archived", "INTEGER"),
+        ("sort_order", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        let exists = "SELECT COUNT(*) FROM pragma_table_info('notes') WHERE name = ?1";
+        if scalar(conn, exists, params![name]).await? == 0 {
+            let sql = format!("ALTER TABLE notes ADD COLUMN {name} {kind}");
+            conn.execute(sql, ()).await?;
+        }
     }
 
     let schema = schema_version(conn).await?;
@@ -859,7 +865,8 @@ async fn reset_vault(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-const NOTE_COLUMNS: &str = "id, kind, title, body, items, session_id, updated, archived";
+const NOTE_COLUMNS: &str =
+    "id, kind, title, body, items, session_id, updated, archived, sort_order";
 
 /// `clause`: koşul ve sıralama.
 async fn load_notes(conn: &Connection, clause: &str, args: impl IntoParams) -> Result<Vec<Note>> {
@@ -882,6 +889,7 @@ fn note_at(row: &Row) -> turso::Result<Note> {
         session: row.get(5)?,
         updated: row.get(6)?,
         archived: row.get(7)?,
+        order: row.get(8)?,
     })
 }
 
@@ -1741,8 +1749,8 @@ async fn put_note(conn: &Connection, note: &Note) -> Result<()> {
         NoteKind::Todo => "todo",
     };
     conn.execute(
-        "INSERT OR REPLACE INTO notes (id, kind, title, body, items, session_id, updated, archived)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT OR REPLACE INTO notes (id, kind, title, body, items, session_id, updated, archived, sort_order)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             note.id,
             kind,
@@ -1751,7 +1759,8 @@ async fn put_note(conn: &Connection, note: &Note) -> Result<()> {
             items,
             note.session.map_or(Value::Null, Value::from),
             note.updated,
-            note.archived.map_or(Value::Null, Value::from)
+            note.archived.map_or(Value::Null, Value::from),
+            note.order
         ],
     )
     .await?;
@@ -2872,6 +2881,7 @@ mod tests {
                 done: false,
                 due: Some(jiff::civil::date(2026, 1, 2)),
             }],
+            order: 7,
             ..note(2, "liste", Some(3))
         };
         store.send(Op::PutNote(note(1, "bir", None)));
@@ -2941,7 +2951,7 @@ mod tests {
     }
 
     #[test]
-    fn notes_table_without_archive_column_is_upgraded() {
+    fn notes_table_without_newer_columns_is_upgraded() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.db");
         let (store, _) = open(&path);
@@ -2949,9 +2959,11 @@ mod tests {
         drop(store);
         block_on(async {
             let (_db, conn) = connect(Some(&path)).await.unwrap();
-            conn.execute("ALTER TABLE notes DROP COLUMN archived", ())
-                .await
-                .unwrap();
+            for column in ["archived", "sort_order"] {
+                conn.execute(format!("ALTER TABLE notes DROP COLUMN {column}"), ())
+                    .await
+                    .unwrap();
+            }
         });
 
         let (store, snapshot) = open(&path);

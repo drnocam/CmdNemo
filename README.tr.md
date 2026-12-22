@@ -114,6 +114,8 @@ Ayrıca:
 - İstersen notu bir oturuma bağla, *Bu oturum* ile yalnız onun notlarını gör. Oturumu silersen
   not kalır.
 - Arama başlıklara, metne ve maddelere bakar. Silinen not *Geri al* ile döner.
+- Yeni not en üste gelir; karttaki oklar notu yukarı ya da aşağı taşır. Geciken maddesi olan
+  listeler hep üstte kalır.
 - Karttaki kutu simgesi notu *Arşiv* sekmesine kaldırır. Arşivin kendi araması vardır, notlar
   onar onar sayfalanır ve gecikmiş sayılmaz. Aynı simge notu geri getirir.
 
