@@ -12,9 +12,9 @@ CmdNemo is a Linux desktop terminal that keeps it next to your console: describe
 searchable, one click away from running. It also keeps the place you were working in: the
 session, its terminals, their folders and what you last ran there.
 
-![44-second demo: running a saved command, building one, splitting the window, reopening a session, ticking an overdue to-do and opening a long note](docs/demo.gif)
+![46-second demo: running a saved command, building one, splitting the window, reopening a session, ticking an overdue to-do and editing a note](docs/demo.gif)
 
-[Watch it as a sharper video (MP4, 44 seconds)](docs/demo.mp4)
+[Watch it as a sharper video (MP4, 46 seconds)](docs/demo.mp4)
 
 ## What it remembers
 
@@ -42,7 +42,8 @@ All of it is still there after you close a session or the app.
   `scp {{source}} {{target}}`. CmdNemo pastes the command without running it and jumps
   between the fields.
 - **Collects history.** Commands from every zsh and bash terminal land in one searchable
-  list, for all sessions or just the current one. Your shell config files are not touched.
+  list, for all sessions or just the current one. Sort it by most used or recently used; your
+  choice is remembered. Your shell config files are not touched.
 - **Keeps sessions.** One per project, with a name you choose. Tabs, layout, folders and history are still there after you close a
   session or the app. Running programs are not kept.
 - **Takes notes.** Text and to-do lists next to your commands; overdue items are highlighted
@@ -126,7 +127,7 @@ There is more:
 - The box icon on a note moves it to the *Archive* tab. Archived notes have their own search, are
   listed ten to a page and are not counted as overdue. The same icon brings a note back.
 
-![A long note open in the large window](docs/screenshots/note-open-en.png)
+![A note open in the large window, its title and text ready to edit](docs/screenshots/note-open-en.png)
 
 ### Passwords: a locked vault
 
@@ -141,6 +142,8 @@ There is more:
   with that command.
 
 ### AI: describe the command
+
+![AI tab: a question in plain words, the command it suggested, and its output in the terminal](docs/screenshots/ai-en.png)
 
 - Open the *AI* tab and choose a service. Claude, OpenAI, Ollama and OpenRouter have their address
   filled in; *Other* takes any OpenAI compatible or Claude Messages address.
@@ -283,6 +286,7 @@ definitions come with the app, among them `tar`, `grep`, `find` and `rsync`.
 | Ctrl+Shift+C / V | Copy / paste |
 | Ctrl+click | Open a link or an image file |
 | Ctrl+Shift+click | Open the file's folder |
+| Shift+PageUp / PageDown | Scroll the output by a page |
 | Ctrl + / − / 0 | Font size |
 
 File paths in the output are looked up in the terminal's current folder; paths with spaces, in

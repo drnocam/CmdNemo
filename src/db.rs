@@ -157,6 +157,8 @@ pub enum Scope {
         session: Option<i64>,
         since: i64,
         min_uses: i64,
+        /// En son kullanılan önce; değilse en çok kullanılan önce.
+        recent: bool,
     },
 }
 
@@ -2053,7 +2055,8 @@ async fn search_commands(conn: &Connection, search: &Search) -> Result<SearchRes
             session,
             since,
             min_uses,
-        } => search_history(conn, query, *session, *since, *min_uses).await,
+            recent,
+        } => search_history(conn, query, *session, *since, *min_uses, *recent).await,
     }
 }
 
@@ -2226,6 +2229,7 @@ async fn search_history(
     session: Option<i64>,
     since: i64,
     min_uses: i64,
+    recent: bool,
 ) -> Result<SearchResult> {
     let total = match session {
         None => scalar(conn, "SELECT COUNT(*) FROM history", ()).await?,
@@ -2250,7 +2254,11 @@ async fn search_history(
         }
     };
     let clause = conds.join(" AND ");
-    let order = "ORDER BY h.use_count DESC, h.last_used DESC, h.command";
+    let order = if recent {
+        "ORDER BY h.last_used DESC, h.use_count DESC, h.command"
+    } else {
+        "ORDER BY h.use_count DESC, h.last_used DESC, h.command"
+    };
     let read = |row: &Row| -> turso::Result<Hit> {
         let saved_id: i64 = row.get(3)?;
         Ok(Hit {
@@ -2362,6 +2370,7 @@ mod tests {
             session,
             since: 0,
             min_uses: 0,
+            recent: false,
         }
     }
 
@@ -2792,6 +2801,36 @@ mod tests {
             HISTORY_LIMIT
         );
         assert_eq!(search(&store, history_scope(Some(2)), "").total, 1);
+    }
+
+    #[test]
+    fn history_can_be_sorted_by_use_or_by_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _) = open(&dir.path().join("test.db"));
+        for (command, time) in [("git pull", 1), ("git pull", 2), ("ls", 3), ("git push", 4)] {
+            store.send(Op::Record {
+                session: Some(1),
+                command: command.into(),
+                time,
+            });
+        }
+        let order = |session, recent, query: &str| -> Vec<String> {
+            let scope = Scope::History {
+                session,
+                since: 0,
+                min_uses: 0,
+                recent,
+            };
+            let hits = search(&store, scope, query).hits;
+            hits.into_iter().map(|hit| hit.command).collect()
+        };
+        for session in [None, Some(1)] {
+            assert_eq!(order(session, false, ""), ["git pull", "git push", "ls"]);
+            assert_eq!(order(session, true, ""), ["git push", "ls", "git pull"]);
+            // Aramada uyum önce gelir; eşit uyanları seçilen sıra dizer.
+            assert_eq!(order(session, false, "git"), ["git pull", "git push"]);
+            assert_eq!(order(session, true, "git"), ["git push", "git pull"]);
+        }
     }
 
     #[test]

@@ -12,9 +12,9 @@ konsolun hemen yanında tutan bir Linux masaüstü terminalidir: açıklamalı, 
 aranabilir ve tek tıkla çalışmaya hazır. Çalıştığın yeri de saklar: oturumu, terminallerini,
 klasörlerini ve orada en son ne çalıştırdığını.
 
-![44 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma, geciken işi işaretleme ve uzun notu açma](docs/demo.gif)
+![46 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma, geciken işi işaretleme ve notu düzenleme](docs/demo.gif)
 
-[Daha net video olarak izle (MP4, 44 saniye, İngilizce)](docs/demo.mp4)
+[Daha net video olarak izle (MP4, 46 saniye, İngilizce)](docs/demo.mp4)
 
 ## Neleri hatırlar?
 
@@ -41,7 +41,8 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 - **Boşlukları doldurtur.** Değişen yerleri `{{ad}}` diye yaz: `scp {{kaynak}} {{hedef}}`.
   CmdNemo komutu çalıştırmadan yapıştırır ve seni alanlar arasında gezdirir.
 - **Geçmişi toplar.** Bütün zsh ve bash terminallerinde çalışan komutlar tek listede
-  aranır; ister tüm oturumlar, ister yalnız bu oturum. Kabuk ayar dosyalarına dokunulmaz.
+  aranır; ister tüm oturumlar, ister yalnız bu oturum. En çok ya da son
+  kullanılana göre sırala; seçimin hatırlanır. Kabuk ayar dosyalarına dokunulmaz.
 - **Oturumları saklar.** Her projeye, adını senin verdiğin bir oturum. Oturumu ya da programı kapatsan da sekmeler, düzen, klasörler ve
   geçmiş yerinde kalır. Çalışan programlar saklanmaz.
 - **Not tutar.** Komutlarının yanında metin ve yapılacaklar listeleri; geciken maddeler
@@ -125,7 +126,7 @@ Ayrıca:
 - Karttaki kutu simgesi notu *Arşiv* sekmesine kaldırır. Arşivin kendi araması vardır, notlar
   onar onar sayfalanır ve gecikmiş sayılmaz. Aynı simge notu geri getirir.
 
-![Büyük pencerede açılmış uzun bir not](docs/screenshots/note-open-tr.png)
+![Büyük pencerede açılmış, başlığı ve metni düzenlenebilen bir not](docs/screenshots/note-open-tr.png)
 
 ### Şifrelerim: kilitli kasa
 
@@ -140,6 +141,8 @@ Ayrıca:
   geçmişe girer.
 
 ### Yapay zekâ: komutu tarif et
+
+![Yapay zekâ sekmesi: düz cümleyle sorulan soru, önerilen komut ve terminaldeki çıktısı](docs/screenshots/ai-tr.png)
 
 - *Yapay zekâ* sekmesini aç ve hizmet seç. Claude, OpenAI, Ollama ve OpenRouter'ın adresi hazır
   gelir; *Diğer* ile OpenAI uyumlu ya da Claude Messages biçimindeki her adres kullanılabilir.
@@ -282,6 +285,7 @@ ve `rsync` gibi 27 parametrik tanım uygulamayla gelir.
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
 | Ctrl+tık | Bağlantıyı ya da resim dosyasını aç |
 | Ctrl+Shift+tık | Dosyanın klasörünü aç |
+| Shift+PageUp / PageDown | Çıktıyı sayfa sayfa kaydır |
 | Ctrl + / − / 0 | Yazı boyutu |
 
 Çıktıdaki dosya yolları terminalin şu anki klasörüne göre aranır; boşluklu, tırnaklı ve alt

@@ -43,6 +43,8 @@ const CONTEXT: &str = "CommandSearch";
 const ROW_HEIGHT: Pixels = px(54.);
 /// Geçmiş kapsamının kaydedildiği ayar anahtarı: "all" ya da "session".
 const HISTORY_SCOPE_KEY: &str = "history_scope";
+/// Geçmiş sırasının kaydedildiği ayar anahtarı: "used" ya da "recent".
+const HISTORY_SORT_KEY: &str = "history_sort";
 
 pub fn init(cx: &mut App) {
     // Arama kutusu odaktayken liste klavyeyle gezilir.
@@ -106,6 +108,8 @@ pub struct CommandPanel {
     saved_filter: db::SavedFilter,
     history_filter: HistoryFilter,
     reach: Reach,
+    /// Geçmişte en son kullanılan önce; değilse en çok kullanılan önce.
+    recent: bool,
     /// Açık oturum kimliği ve adı.
     session: Option<(i64, SharedString)>,
     /// İlk yanıt gelene dek `None`; o zamana kadar boş durum gösterilmez.
@@ -133,6 +137,7 @@ impl CommandPanel {
         } else {
             Reach::All
         };
+        let recent = library.read(cx).setting(HISTORY_SORT_KEY) == Some("recent");
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("command.search")));
         let secrets = cx.new(|cx| SecretsPanel::new(vault.clone(), search.clone(), window, cx));
         let subscriptions = vec![
@@ -178,6 +183,7 @@ impl CommandPanel {
             saved_filter: db::SavedFilter::All,
             history_filter: HistoryFilter::All,
             reach,
+            recent,
             session: None,
             saved: None,
             history: None,
@@ -232,6 +238,19 @@ impl CommandPanel {
         self.select(0, cx);
     }
 
+    fn set_recent(&mut self, recent: bool, cx: &mut Context<Self>) {
+        if self.recent == recent {
+            return;
+        }
+        self.recent = recent;
+        let value = if recent { "recent" } else { "used" };
+        self.library.update(cx, |library, _| {
+            library.set_setting(HISTORY_SORT_KEY, value)
+        });
+        self.refresh(cx);
+        self.select(0, cx);
+    }
+
     // ---- Liste ----
 
     /// Arama ve süzgeçleri veritabanına iki kapsam için de gönderir.
@@ -270,6 +289,7 @@ impl CommandPanel {
                 session,
                 since,
                 min_uses,
+                recent: self.recent,
             },
         });
 
@@ -888,6 +908,37 @@ impl CommandPanel {
             .children(chips)
     }
 
+    /// Geçmişin sırası: en çok ya da en son kullanılan önce.
+    fn render_sort(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let name = |recent| {
+            if recent {
+                tr!("command.sort_recent")
+            } else {
+                tr!("command.sort_used")
+            }
+        };
+        let (this, current) = (cx.entity().downgrade(), self.recent);
+        Button::new("history-sort")
+            .ghost()
+            .xsmall()
+            .icon(IconName::SortDescending)
+            .label(name(current))
+            .tooltip(tr!("command.sort_hint"))
+            .dropdown_caret(true)
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
+                [false, true].into_iter().fold(menu, |menu, recent| {
+                    let this = this.clone();
+                    menu.item(
+                        PopupMenuItem::new(name(recent))
+                            .checked(recent == current)
+                            .on_click(move |_, _, cx| {
+                                let _ = this.update(cx, |this, cx| this.set_recent(recent, cx));
+                            }),
+                    )
+                })
+            })
+    }
+
     /// Geçmişte "Tüm oturumlar" | "Bu oturum" seçici.
     fn render_scope(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let has_session = self.session.is_some();
@@ -931,6 +982,11 @@ impl CommandPanel {
             return None;
         }
         Some(match (searching, shown < result.matching) {
+            (false, true) if self.mode == Mode::History && self.recent => tr!(
+                "command.status_recent",
+                shown = shown,
+                total = result.matching
+            ),
             (false, true) => tr!("command.status_top", shown = shown, total = result.matching),
             (false, false) => tr!("command.status_all", count = result.matching),
             (true, true) => tr!(
@@ -1245,7 +1301,10 @@ impl Render for CommandPanel {
                     .when(self.mode == Mode::History, |el| {
                         el.child(self.render_scope(cx))
                     })
-                    .when(!secrets, |el| el.child(self.render_filters(cx))),
+                    .when(!secrets, |el| el.child(self.render_filters(cx)))
+                    .when(self.mode == Mode::History, |el| {
+                        el.child(h_flex().child(self.render_sort(cx)))
+                    }),
             )
             .when(secrets, |el| {
                 el.child(div().flex_1().min_h_0().child(self.secrets.clone()))

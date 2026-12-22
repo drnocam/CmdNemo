@@ -2,8 +2,8 @@
 Type=Application
 Name=CmdNemo
 GenericName=Terminal
-Comment=The terminal that remembers your commands
-Comment[tr]=Komutlarını senin yerine hatırlayan terminal
+Comment=The terminal that remembers where you left off
+Comment[tr]=Kaldığın yeri hatırlayan terminal
 Exec=CmdNemo
 Icon=CmdNemo
 Categories=System;TerminalEmulator;
