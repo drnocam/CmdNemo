@@ -135,7 +135,8 @@ There is more:
   terminal; you press Enter yourself, and the clipboard is not used.
 - You choose the vault password the first time. It is not stored anywhere. If you forget it, reset
   the vault: the passwords in it are deleted, everything else stays.
-- The vault locks after 10 minutes without use and when the application closes.
+- The vault locks after 10 minutes without use, time asleep included, and when the application closes.
+  The **Lock** button locks it at once.
 - Entries, names included, are encrypted with XChaCha20-Poly1305; the key comes from your password
   through Argon2id.
 - A password pasted into a command line, not a password prompt, is visible and goes into history

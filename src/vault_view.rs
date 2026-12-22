@@ -197,6 +197,7 @@ impl SecretsPanel {
     }
 
     fn paste(&mut self, id: i64, user: bool, cx: &mut Context<Self>) {
+        self.vault.update(cx, |vault, cx| vault.touch(cx));
         let Some(text) = self.vault.read(cx).secret(id).map(|secret| {
             Zeroizing::new(if user {
                 secret.user.clone()
@@ -206,7 +207,6 @@ impl SecretsPanel {
         }) else {
             return;
         };
-        self.vault.update(cx, |vault, cx| vault.touch(cx));
         cx.emit(SecretsEvent::Paste(text));
     }
 
@@ -231,6 +231,17 @@ impl SecretsPanel {
         });
     }
 
+    pub fn lock_button(&self) -> impl IntoElement + use<> {
+        let vault = self.vault.clone();
+        Button::new("vault-lock")
+            .icon(Lucide::Lock)
+            .outline()
+            .small()
+            .label(tr!("vault.lock"))
+            .tooltip(tr!("vault.lock_hint"))
+            .on_click(move |_, _, cx| vault.update(cx, |vault, cx| vault.lock(cx)))
+    }
+
     /// Kasanın kendisiyle ilgili işlemler; yalnız kasa açıkken gösterilir.
     pub fn menu(&self) -> impl IntoElement + use<> {
         let vault = self.vault.clone();
@@ -239,13 +250,8 @@ impl SecretsPanel {
             .ghost()
             .small()
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                let (lock, change, reset) = (vault.clone(), vault.clone(), vault.clone());
+                let (change, reset) = (vault.clone(), vault.clone());
                 menu.item(
-                    PopupMenuItem::new(tr!("vault.lock"))
-                        .icon(Lucide::Lock)
-                        .on_click(move |_, _, cx| lock.update(cx, |vault, cx| vault.lock(cx))),
-                )
-                .item(
                     PopupMenuItem::new(tr!("vault.change"))
                         .icon(Lucide::KeyRound)
                         .on_click(move |_, window, cx| change_password(change.clone(), window, cx)),

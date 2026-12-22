@@ -134,7 +134,8 @@ Ayrıca:
   yapıştırılır; Enter'a sen basarsın, pano kullanılmaz.
 - Kasa parolasını ilk kullanımda sen belirlersin; hiçbir yerde saklanmaz. Unutursan kasayı
   sıfırlarsın: içindeki şifreler silinir, geri kalan her şey durur.
-- 10 dakika kullanılmayınca ve program kapanınca kilitlenir.
+- 10 dakika kullanılmayınca (bilgisayarın uykuda geçirdiği süre dahil) ve program kapanınca
+  kilitlenir; **Kilitle** düğmesi hemen kilitler.
 - Kayıtlar, adları dahil, XChaCha20-Poly1305 ile şifrelenir; anahtar parolandan Argon2id ile
   türetilir.
 - Parola sorusuna değil de komut satırına yapıştırılan şifre ekranda görünür ve o komutla

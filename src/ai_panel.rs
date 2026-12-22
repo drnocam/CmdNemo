@@ -117,11 +117,11 @@ impl AiPanel {
         if question.is_empty() || self.waiting.is_some() {
             return;
         }
+        self.vault.update(cx, |vault, cx| vault.touch(cx));
         let choice = Choice::load(self.library.read(cx));
         let Some(config) = choice.and_then(|choice| choice.config(self.vault.read(cx))) else {
             return;
         };
-        self.vault.update(cx, |vault, cx| vault.touch(cx));
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
 

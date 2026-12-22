@@ -1194,31 +1194,37 @@ impl Render for CommandPanel {
                     .border_b_1()
                     .border_color(cx.theme().sidebar_border)
                     .child(
-                        h_flex().justify_end().child(
-                            Button::new("add-title")
-                                .icon(IconName::Plus)
-                                .outline()
-                                .small()
-                                .map(|button| {
-                                    if secrets {
-                                        button
-                                            .label(tr!("vault.add"))
-                                            .disabled(!vault_open)
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.secrets.update(cx, |secrets, cx| {
-                                                    secrets.add(window, cx)
-                                                })
-                                            }))
-                                    } else {
-                                        button
-                                            .label(tr!("command.add"))
-                                            .tooltip(tr!("command.add_hint"))
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.add(String::new(), window, cx)
-                                            }))
-                                    }
-                                }),
-                        ),
+                        h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .when(secrets && vault_open, |el| {
+                                el.child(self.secrets.read(cx).lock_button())
+                            })
+                            .child(
+                                Button::new("add-title")
+                                    .icon(IconName::Plus)
+                                    .outline()
+                                    .small()
+                                    .map(|button| {
+                                        if secrets {
+                                            button
+                                                .label(tr!("vault.add"))
+                                                .disabled(!vault_open)
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.secrets.update(cx, |secrets, cx| {
+                                                        secrets.add(window, cx)
+                                                    })
+                                                }))
+                                        } else {
+                                            button
+                                                .label(tr!("command.add"))
+                                                .tooltip(tr!("command.add_hint"))
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.add(String::new(), window, cx)
+                                                }))
+                                        }
+                                    }),
+                            ),
                     )
                     .child(
                         h_flex()

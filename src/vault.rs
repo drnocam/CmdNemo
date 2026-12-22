@@ -18,6 +18,8 @@ use crate::{
 
 /// Bu süre kullanılmayan kasa kendiliğinden kilitlenir.
 const LOCK_AFTER: Duration = Duration::from_secs(10 * 60);
+/// Sürenin dolduğu bu aralıkla denetlenir; uykudan dönünce en geç bu kadarda kilitlenir.
+const CHECK_EVERY: Duration = Duration::from_secs(5);
 const LOCK_CONTEXT: &[u8] = b"cmdnemo-vault";
 
 /// Kasanın parolayla şifrelenmiş veri anahtarı.
@@ -80,8 +82,33 @@ pub struct Vault {
     library: Entity<Library>,
     sealed: Option<Sealed>,
     open: Option<Open>,
-    /// Kasa her kullanıldığında yeniden başlar.
+    /// Kasanın son kullanıldığı an (bkz. `uptime`).
+    used: Duration,
+    /// Kasa açıkken süreyi denetler.
     timer: Option<Task<()>>,
+}
+
+/// Bilgisayar açıldığından beri geçen süre, uyku dahil. `Instant` Linux'ta uykuyu saymaz.
+#[cfg(target_os = "linux")]
+fn uptime() -> Duration {
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `now` geçerli ve yazılabilir bir timespec'tir.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) };
+    Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn uptime() -> Duration {
+    static START: std::sync::LazyLock<std::time::Instant> =
+        std::sync::LazyLock::new(std::time::Instant::now);
+    START.elapsed()
+}
+
+fn expired(used: Duration, now: Duration) -> bool {
+    now.saturating_sub(used) >= LOCK_AFTER
 }
 
 fn lock_with(password: &str, key: &Key) -> Result<Lock> {
@@ -134,6 +161,7 @@ impl Vault {
             library,
             sealed,
             open: None,
+            used: Duration::ZERO,
             timer: None,
         }
     }
@@ -155,14 +183,35 @@ impl Vault {
         self.secrets().iter().find(|secret| secret.id == id)
     }
 
-    /// Kilitlenme süresini baştan başlatır.
+    /// Kilitlenme süresini baştan başlatır; süre zaten dolduysa kasayı kilitler.
+    /// Uykudan yeni dönülmüş olabilir: kayıt okunmadan önce çağrılmalı.
     pub fn touch(&mut self, cx: &mut Context<Self>) {
         if self.open.is_none() {
             return;
         }
+        let now = uptime();
+        if expired(self.used, now) {
+            self.lock(cx);
+        } else {
+            self.used = now;
+        }
+    }
+
+    fn start_timer(&mut self, cx: &mut Context<Self>) {
+        self.used = uptime();
         self.timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(LOCK_AFTER).await;
-            let _ = this.update(cx, |this, cx| this.lock(cx));
+            loop {
+                cx.background_executor().timer(CHECK_EVERY).await;
+                let open = this.update(cx, |this, cx| {
+                    if expired(this.used, uptime()) {
+                        this.lock(cx);
+                    }
+                    this.open.is_some()
+                });
+                if !matches!(open, Ok(true)) {
+                    break;
+                }
+            }
         }));
     }
 
@@ -214,7 +263,7 @@ impl Vault {
                     return false;
                 }
                 this.open = Some(open);
-                this.touch(cx);
+                this.start_timer(cx);
                 cx.notify();
                 true
             })
@@ -298,6 +347,15 @@ fn sort(secrets: &mut [Secret]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vault_expires_only_after_the_whole_idle_time() {
+        let used = Duration::from_secs(1000);
+        assert!(!expired(used, used));
+        assert!(!expired(used, used + LOCK_AFTER - Duration::from_secs(1)));
+        assert!(expired(used, used + LOCK_AFTER));
+        assert!(uptime() <= uptime());
+    }
 
     #[test]
     fn password_opens_the_key_and_rows_hide_everything() {
