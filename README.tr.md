@@ -5,16 +5,16 @@
   <p><a href="README.md">English</a> · Türkçe</p>
 </div>
 
-![CmdNemo: solda oturumlar, ortada döşenmiş terminaller, sağda komutlar](docs/screenshots/main-tr.png)
+![CmdNemo: solda oturumlar, ortada döşenmiş terminaller, sağda komutlar, notlar ve yapay zekâ](docs/screenshots/main-tr.png)
 
 O `docker` komutunu geçen ay da aramıştın, şimdi yine arıyorsun. CmdNemo, komutlarını
 konsolun hemen yanında tutan bir Linux masaüstü terminalidir: açıklamalı, etiketli,
 aranabilir ve tek tıkla çalışmaya hazır. Çalıştığın yeri de saklar: oturumu, terminallerini,
 klasörlerini ve orada en son ne çalıştırdığını.
 
-![40 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma ve geciken işi işaretleme](docs/demo.gif)
+![44 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma, geciken işi işaretleme ve uzun notu açma](docs/demo.gif)
 
-[Daha net video olarak izle (MP4, 40 saniye, İngilizce)](docs/demo.mp4)
+[Daha net video olarak izle (MP4, 44 saniye, İngilizce)](docs/demo.mp4)
 
 ## Neleri hatırlar?
 
@@ -45,7 +45,7 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 - **Oturumları saklar.** Her projeye, adını senin verdiğin bir oturum. Oturumu ya da programı kapatsan da sekmeler, düzen, klasörler ve
   geçmiş yerinde kalır. Çalışan programlar saklanmaz.
 - **Not tutar.** Komutlarının yanında metin ve yapılacaklar listeleri; geciken maddeler
-  vurgulanır, sayıları başlık çubuğundaki zilde görünür. [Ayrıntısı aşağıda.](#notlar-metin-ve-yapılacaklar)
+  vurgulanır, sayıları başlık çubuğundaki zilde görünür. Notları istediğin sıraya koy, bitenleri arşive kaldır. [Ayrıntısı aşağıda.](#notlar-metin-ve-yapılacaklar)
 - **Terminalleri döşer.** Satır × sütun düzenini fareyle seç, 1×1'den 3×3'e; sekmeleri
   gözler arasında sürükle.
 - **Çıktıda arar.** Terminallerin üstündeki büyüteç, yukarı kaymış satırlar dahil bulunduğun
@@ -103,9 +103,10 @@ Ayrıca:
 
 ### Notlar: metin ve yapılacaklar
 
-![Notlar sekmesi: bir metin notu ve geciken maddesi olan bir yapılacaklar listesi](docs/screenshots/notes-tr.png)
+![Notlar sekmesi: geciken maddesi olan bir yapılacaklar listesi ve uzunları kısaltılmış metin notları](docs/screenshots/notes-tr.png)
 
-- Sağ panelde iki sekme var: *Komutlar* ve *Notlar*. Sekmedeki sayı, kaç notun olduğunu gösterir.
+- *Notlar* sekmesi sağ panelde, *Komutlar* ile *Yapay zekâ* arasındadır. Üzerindeki sayı, arşivdekiler
+  dışında kaç notun olduğunu gösterir.
 - **Metin notu** serbest metindir. **Yapılacaklar listesi** işaretlenen maddelerden oluşur; her
   maddenin isteğe bağlı, kendi hedef tarihi vardır.
 - Tarihi geçen, bitmemiş maddeler kırmızı görünür ve listeleri üste çıkar. Hedefi bugün olan
@@ -114,10 +115,14 @@ Ayrıca:
 - İstersen notu bir oturuma bağla, *Bu oturum* ile yalnız onun notlarını gör. Oturumu silersen
   not kalır.
 - Arama başlıklara, metne ve maddelere bakar. Silinen not *Geri al* ile döner.
+- Uzun notların kartta yalnız baş tarafı görünür; tıklayınca tamamı büyük bir pencerede açılır.
+  Orada metin seçilebilir, maddeler işaretlenebilir.
 - Yeni not en üste gelir; karttaki oklar notu yukarı ya da aşağı taşır. Geciken maddesi olan
   listeler hep üstte kalır.
 - Karttaki kutu simgesi notu *Arşiv* sekmesine kaldırır. Arşivin kendi araması vardır, notlar
   onar onar sayfalanır ve gecikmiş sayılmaz. Aynı simge notu geri getirir.
+
+![Büyük pencerede açılmış uzun bir not](docs/screenshots/note-open-tr.png)
 
 ### Şifrelerim: kilitli kasa
 

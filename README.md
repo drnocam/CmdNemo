@@ -5,16 +5,16 @@
   <p>English · <a href="README.tr.md">Türkçe</a></p>
 </div>
 
-![CmdNemo: sessions on the left, tiled terminals in the middle, commands on the right](docs/screenshots/main-en.png)
+![CmdNemo: sessions on the left, tiled terminals in the middle, commands, notes and AI on the right](docs/screenshots/main-en.png)
 
 You looked up that `docker` command last month, and now you are looking it up again.
 CmdNemo is a Linux desktop terminal that keeps it next to your console: described, tagged,
 searchable, one click away from running. It also keeps the place you were working in: the
 session, its terminals, their folders and what you last ran there.
 
-![40-second demo: running a saved command, building one, splitting the window, reopening a session and ticking an overdue to-do](docs/demo.gif)
+![44-second demo: running a saved command, building one, splitting the window, reopening a session, ticking an overdue to-do and opening a long note](docs/demo.gif)
 
-[Watch it as a sharper video (MP4, 40 seconds)](docs/demo.mp4)
+[Watch it as a sharper video (MP4, 44 seconds)](docs/demo.mp4)
 
 ## What it remembers
 
@@ -46,7 +46,7 @@ All of it is still there after you close a session or the app.
 - **Keeps sessions.** One per project, with a name you choose. Tabs, layout, folders and history are still there after you close a
   session or the app. Running programs are not kept.
 - **Takes notes.** Text and to-do lists next to your commands; overdue items are highlighted
-  and counted on the bell in the title bar. [More below.](#notes-text-and-to-do-lists)
+  and counted on the bell in the title bar. Put notes in your own order, archive the finished ones. [More below.](#notes-text-and-to-do-lists)
 - **Tiles terminals.** Pick rows × columns with the mouse, from 1×1 to 3×3, and drag tabs
   between tiles.
 - **Searches the output.** The magnifier above the terminals finds text in the current one,
@@ -104,10 +104,10 @@ There is more:
 
 ### Notes: text and to-do lists
 
-![Notes tab with a text note and a to-do list that has an overdue item](docs/screenshots/notes-en.png)
+![Notes tab: a to-do list with an overdue item and text notes, long ones shortened](docs/screenshots/notes-en.png)
 
-- The right panel has two tabs, *Commands* and *Notes*; the number on the tab is how many
-  notes you have.
+- The *Notes* tab is next to *Commands* and *AI* in the right panel; the number on it is how many
+  notes you have, leaving out the archived ones.
 - A **text note** is free text. A **to-do list** has items to tick off, each with its own
   optional due date.
 - Unfinished items past their due date turn red and their list moves to the top. An item due
@@ -116,10 +116,14 @@ There is more:
 - Tie a note to a session if you like, and use *This session* to see only its notes. Deleting
   the session keeps the note.
 - Search covers titles, text and to-do items. A deleted note can be brought back with *Undo*.
+- Cards show only the start of long notes; click one to read it all in a large window, where text can
+  be selected and items ticked.
 - New notes go on top; the arrows on a note move it up or down. Lists with overdue items always stay
   above the rest.
 - The box icon on a note moves it to the *Archive* tab. Archived notes have their own search, are
   listed ten to a page and are not counted as overdue. The same icon brings a note back.
+
+![A long note open in the large window](docs/screenshots/note-open-en.png)
 
 ### Passwords: a locked vault
 

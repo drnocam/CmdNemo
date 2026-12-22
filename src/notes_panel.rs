@@ -25,9 +25,13 @@ use crate::{
     db::{ARCHIVE_PAGE, ArchivePage},
     i18n::{Language, tr},
     library::{Library, ago, now},
-    note_form,
+    note_form, note_view,
     notes::{self, Note, NoteKind},
 };
+
+/// Kartta görünen en çok metin satırı ve madde.
+const CARD_LINES: usize = 4;
+const CARD_ITEMS: usize = 5;
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -224,6 +228,19 @@ impl NotesPanel {
             window,
             cx,
         );
+    }
+
+    /// Notun tamamını okuma penceresinde açar.
+    fn open(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(note) = self.find(id, cx) {
+            note_view::open(
+                self.library.clone(),
+                note,
+                self.sessions.clone(),
+                window,
+                cx,
+            );
+        }
     }
 
     fn edit(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
@@ -442,7 +459,7 @@ impl NotesPanel {
                     .truncate()
                     .cursor_pointer()
                     .child(note.title.clone())
-                    .on_click(cx.listener(move |this, _, window, cx| this.edit(id, window, cx))),
+                    .on_click(cx.listener(move |this, _, window, cx| this.open(id, window, cx))),
             )
             // Arşivin sırası arşivlenme zamanıdır.
             .when(!archived, |el| {
@@ -485,73 +502,57 @@ impl NotesPanel {
                     .on_click(cx.listener(move |this, _, window, cx| this.delete(id, window, cx))),
             );
 
-        let body = match note.kind {
-            NoteKind::Text => div()
-                .text_sm()
-                .line_clamp(4)
-                .whitespace_normal()
-                .child(note.body.clone())
-                .into_any_element(),
+        // Uzun not kartı uzatmaz; tamamı okuma penceresindedir.
+        let (body, hidden) = match note.kind {
+            NoteKind::Text => {
+                let (lines, hidden) = note.preview_lines(CARD_LINES);
+                // Az satırlı notta uzun satırlar kalan yere sarılır.
+                let clamp = CARD_LINES / lines.len().max(1);
+                let body = v_flex().text_sm().children(lines.into_iter().map(|line| {
+                    div()
+                        .whitespace_normal()
+                        .line_clamp(clamp)
+                        .text_ellipsis()
+                        .child(line.to_string())
+                }));
+                let more = (hidden > 0).then(|| tr!("note.more_lines", count = hidden));
+                (body, more)
+            }
             NoteKind::Todo => {
-                let done = note.items.iter().filter(|item| item.done).count();
-                let format = tr!("note.date_format");
-                v_flex()
+                let shown = note.preview_items(CARD_ITEMS, today);
+                let hidden = note.items.len() - shown.len();
+                let body = v_flex()
                     .gap_1()
                     .when(!note.items.is_empty(), |el| {
-                        el.child(
-                            div()
-                                .text_xs()
-                                .text_color(muted)
-                                .child(format!("{done}/{}", note.items.len())),
-                        )
+                        el.child(div().text_xs().text_color(muted).child(note.progress()))
                     })
-                    .children(note.items.iter().enumerate().map(|(ix, item)| {
-                        let item_overdue = !archived && item.is_overdue(today);
-                        let due = item.due.map(|due| {
-                            let text = due.strftime(format.as_ref()).to_string();
-                            if item_overdue {
-                                tr!("note.overdue_on", date = text)
-                            } else {
-                                text.into()
-                            }
-                        });
-                        h_flex()
-                            .gap_2()
-                            .items_start()
-                            // Kutu, metnin ilk satırıyla aynı hizada dursun.
-                            .child(
-                                div().flex_none().pt(px(3.)).child(
-                                    Checkbox::new(SharedString::from(format!(
-                                        "note-item-{id}-{ix}"
-                                    )))
-                                    .checked(item.done)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.toggle_item(id, ix, cx)
-                                    })),
-                                ),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_sm()
-                                    .whitespace_normal()
-                                    .when(item.done, |el| el.line_through().text_color(muted))
-                                    .when(item_overdue, |el| el.text_color(danger))
-                                    .child(item.text.clone()),
-                            )
-                            .children(due.map(|due| {
-                                div()
-                                    .flex_none()
-                                    .pt(px(2.))
-                                    .text_xs()
-                                    .text_color(if item_overdue { danger } else { muted })
-                                    .child(due)
-                            }))
-                    }))
-                    .into_any_element()
+                    .children(shown.into_iter().map(|ix| {
+                        let toggle =
+                            Checkbox::new(SharedString::from(format!("note-item-{id}-{ix}")))
+                                .checked(note.items[ix].done)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    // Tıklama karta geçip notu açmasın.
+                                    cx.stop_propagation();
+                                    this.toggle_item(id, ix, cx)
+                                }));
+                        let today = (!archived).then_some(today);
+                        note_view::item_row(&note.items[ix], toggle, today, Some(2), cx)
+                    }));
+                let more = (hidden > 0).then(|| tr!("note.more_items", count = hidden));
+                (body, more)
             }
         };
+        let body = body
+            .id(SharedString::from(format!("note-body-{id}")))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| this.open(id, window, cx)))
+            .children(hidden.map(|text| {
+                div()
+                    .pt_1()
+                    .text_xs()
+                    .text_color(cx.theme().link)
+                    .child(text)
+            }));
 
         let session = self
             .sessions

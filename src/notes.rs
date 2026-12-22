@@ -75,6 +75,32 @@ impl Note {
         }
     }
 
+    /// "tamamlanan/toplam" madde sayısı.
+    pub fn progress(&self) -> String {
+        let done = self.items.iter().filter(|item| item.done).count();
+        format!("{done}/{}", self.items.len())
+    }
+
+    /// Kartta görünen en çok `max` maddenin dizinleri, liste sırasıyla. Yer
+    /// yetmezse önce gecikenler, sonra bekleyenler, en son tamamlananlar seçilir.
+    pub fn preview_items(&self, max: usize, today: Date) -> Vec<usize> {
+        let mut picked: Vec<usize> = (0..self.items.len()).collect();
+        picked.sort_by_key(|&ix| {
+            let item = &self.items[ix];
+            (item.done, !item.is_overdue(today))
+        });
+        picked.truncate(max);
+        picked.sort_unstable();
+        picked
+    }
+
+    /// Gövdenin kartta görünen en çok `max` dolu satırı ve geride kalanların sayısı.
+    pub fn preview_lines(&self, max: usize) -> (Vec<&str>, usize) {
+        let mut lines = self.body.lines().filter(|line| !line.trim().is_empty());
+        let shown = lines.by_ref().take(max).collect();
+        (shown, lines.count())
+    }
+
     /// Başlık, gövde ve madde metinlerinde büyük/küçük harf ve Türkçe harf
     /// farkı gözetmeden geçiyorsa `true`. Boş sorgu her notla eşleşir.
     pub fn matches(&self, query: &str) -> bool {
@@ -214,6 +240,35 @@ mod tests {
         assert_eq!(go(4, 3, true), [1, 4, 3, 2]);
         assert_eq!(go(1, 2, false), [4, 3, 2, 1]);
         assert_eq!(go(1, 99, true), [4, 3, 2, 1]);
+    }
+
+    #[test]
+    fn cards_show_the_start_of_long_notes() {
+        let today = date(2026, 5, 10);
+        let list = todo(
+            1,
+            0,
+            vec![
+                item("bitti", true, None),
+                item("bekleyen", false, None),
+                item("biten geciken", true, Some(date(2026, 5, 1))),
+                item("öteki", false, None),
+                item("geciken", false, Some(date(2026, 5, 1))),
+            ],
+        );
+        assert_eq!(list.preview_items(1, today), [4]);
+        assert_eq!(list.preview_items(2, today), [1, 4]);
+        assert_eq!(list.preview_items(4, today), [0, 1, 3, 4]);
+        assert_eq!(list.preview_items(9, today), [0, 1, 2, 3, 4]);
+        assert_eq!(list.progress(), "2/5");
+
+        let text = Note {
+            body: "bir\n\n  iki\n \nüç\ndört\n".into(),
+            ..Default::default()
+        };
+        assert_eq!(text.preview_lines(2), (vec!["bir", "  iki"], 2));
+        assert_eq!(text.preview_lines(4).1, 0);
+        assert_eq!(Note::default().preview_lines(4), (vec![], 0));
     }
 
     #[test]
