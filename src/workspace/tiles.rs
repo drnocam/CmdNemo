@@ -73,14 +73,19 @@ fn drop_edge(style: StyleRefinement, forward: bool, color: Hsla) -> StyleRefinem
     .border_color(color)
 }
 
-/// Bakılmadan biten komutun noktası; hata verdiyse kırmızıdır.
+/// Bakılmadan biten komutun noktası; hata verdiyse kırmızı, program zil
+/// çalıp bekliyorsa sarıdır.
 pub(super) fn unseen_dot<'a>(
     terminals: impl IntoIterator<Item = &'a Terminal>,
     cx: &App,
 ) -> Option<Div> {
-    let mut unseen = terminals.into_iter().filter(|t| t.unseen).peekable();
-    unseen.peek()?;
-    let color = if unseen.any(|t| t.failed(cx)) {
+    let unseen: Vec<_> = terminals.into_iter().filter(|t| t.unseen).collect();
+    if unseen.is_empty() {
+        return None;
+    }
+    let color = if unseen.iter().any(|t| t.waiting) {
+        cx.theme().warning
+    } else if unseen.iter().any(|t| t.failed(cx)) {
         cx.theme().danger
     } else {
         cx.theme().success
@@ -92,7 +97,9 @@ pub(super) fn unseen_dot<'a>(
 fn terminal_hint(terminal: &Terminal, cx: &App) -> String {
     let mut folder = short_path(&terminal.cwd);
     if terminal.unseen {
-        let done = if terminal.failed(cx) {
+        let done = if terminal.waiting {
+            tr!("terminal.waiting")
+        } else if terminal.failed(cx) {
             tr!("terminal.failed")
         } else {
             tr!("terminal.finished")

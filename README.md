@@ -12,6 +12,10 @@ CmdNemo is a Linux desktop terminal that keeps it next to your console: describe
 searchable, one click away from running. It also keeps the place you were working in: the
 session, its terminals, their folders and what you last ran there.
 
+**Working with several AI agents?** Run Claude Code, Codex or any other terminal agent side by
+side. Each project gets its own session, up to nine terminals are in view at once, and you are
+told when an agent is waiting for you. [More below.](#agents-run-them-side-by-side)
+
 ![47-second demo: running a saved command, building one, splitting the window, reopening a session, ticking an overdue to-do and editing a note](docs/demo.gif)
 
 [Watch it as a sharper video (MP4, 47 seconds)](docs/demo.mp4)
@@ -58,6 +62,9 @@ All of it is still there after you close a session or the app.
 - **Tells you when it's done.** A dot marks the tab and session where a command finished while
   you were elsewhere. If the window is in the background and the command took over 10 seconds,
   you also get a desktop notification; click it to go to that terminal. Can be turned off in Settings.
+- **Shows which agent is waiting.** When an agent rings the bell in a terminal you are not looking at,
+  a yellow dot marks its tab and session; if the window is in the background, you get a desktop
+  notification. [More below.](#agents-run-them-side-by-side)
 - **Keeps missed messages.** The inbox icon in the title bar lists the last 100 notifications with
   their time and session, until you close the app.
 - **Changes folders with the mouse.** Choose a folder in your desktop's own dialog and the
@@ -110,6 +117,27 @@ There is more:
   its tabs, layout and folders are back, with fresh shells.
 - Sessions with a running command turn green, so you can see where work is going on.
 - Each session also has its own command history, next to the shared one.
+
+### Agents: run them side by side
+
+- Give each agent a terminal and each project a session. A session shows up to 3×3 terminals side
+  by side; the others keep running in their tabs.
+- The tab shows the title the running agent sets. Sessions that have been busy for over 10 seconds
+  move to the top of the list.
+- When an agent rings the bell because it finished its answer or needs your approval, a yellow dot
+  marks its tab and session. If the window is in the background, you also get a desktop
+  notification; click it to go to that terminal.
+- **Codex** rings the bell with its default settings. For **Claude Code**, add this to
+  `~/.claude/settings.json`:
+
+  ```json
+  { "preferredNotifChannel": "terminal_bell" }
+  ```
+
+- Any program that rings the bell gets the same mark. The shell's own bell, such as a Tab with no
+  match, does not count.
+- CmdNemo does not hand out tasks to agents or keep their files apart. To run several in one
+  repository, give each its own `git worktree`.
 
 ### Notes: text and to-do lists
 

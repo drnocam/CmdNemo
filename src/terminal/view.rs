@@ -121,6 +121,8 @@ pub enum TerminalEvent {
     CommandRun(String),
     /// Komut bitti, kabuk yeniden bekliyor.
     CommandFinished { command: String, took: Duration },
+    /// Çalışan program zil çaldı; ajanlar beklerken ya da yanıtı bitirince çalar.
+    Bell { command: String },
     /// Çıktıdaki bir resmin menüsünden "Aç" seçildi.
     OpenImage(PathBuf),
     /// Uzak bağlantıdayken bir dosya açılmak istendi.
@@ -189,7 +191,10 @@ pub struct TerminalView {
     search: Option<Search>,
     hover: Option<Hover>,
     file_menu: Option<FileMenu>,
+    /// Programa en son bildirilen odak durumu.
+    focused: bool,
     _tasks: [Task<()>; 2],
+    _focus: [Subscription; 3],
 }
 
 /// Programın başlığı, komutun başladığı haberinden bu kadar önce gelebilir.
@@ -228,13 +233,14 @@ impl TerminalView {
         );
         let (session, events) =
             Session::spawn(integration, id, cwd.clone(), grid_size(inner, cell))?;
-        Ok(cx.new(|cx| Self::new(session, events, cwd, cx)))
+        Ok(cx.new(|cx| Self::new(session, events, cwd, window, cx)))
     }
 
     fn new(
         session: Session,
         events: SessionEvents,
         cwd: Option<PathBuf>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let SessionEvents { terminal, shell } = events;
@@ -291,9 +297,15 @@ impl TerminalView {
                 }
             }
         });
+        let focus = cx.focus_handle();
+        let focus_events = [
+            cx.on_focus(&focus, window, |this, window, _| this.report_focus(window)),
+            cx.on_blur(&focus, window, |this, window, _| this.report_focus(window)),
+            cx.observe_window_activation(window, |this, window, _| this.report_focus(window)),
+        ];
         Self {
             session,
-            focus: cx.focus_handle(),
+            focus,
             bounds: Bounds::default(),
             cell: size(px(8.), px(18.)),
             cursor_bounds: None,
@@ -312,7 +324,29 @@ impl TerminalView {
             search: None,
             hover: None,
             file_menu: None,
+            focused: false,
             _tasks: [terminal_task, shell_task],
+            _focus: focus_events,
+        }
+    }
+
+    /// Odağı izlemek isteyen programa (mod 1004) değişimi bildirir. Ajanlar
+    /// kullanıcının başka yerde olduğunu bundan anlar.
+    fn report_focus(&mut self, window: &Window) {
+        let focused = window.is_window_active() && self.focus.is_focused(window);
+        if focused == self.focused {
+            return;
+        }
+        self.focused = focused;
+        if self
+            .session
+            .term
+            .lock()
+            .mode()
+            .contains(TermMode::FOCUS_IN_OUT)
+        {
+            let report: &[u8] = if focused { b"\x1b[I" } else { b"\x1b[O" };
+            self.session.write(report.to_vec());
         }
     }
 
@@ -443,6 +477,12 @@ impl TerminalView {
             TermEvent::TextAreaSizeRequest(format) => {
                 let reply = format(self.session.size.into());
                 self.session.write(reply.into_bytes());
+            }
+            // İstemdeki zil kabuğundur (ör. sonuçsuz Tab); yalnız programınki bildirilir.
+            TermEvent::Bell => {
+                if let Some(command) = self.running.clone() {
+                    cx.emit(TerminalEvent::Bell { command });
+                }
             }
             TermEvent::Exit => cx.emit(TerminalEvent::Exited),
             _ => {}

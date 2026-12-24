@@ -12,6 +12,10 @@ konsolun hemen yanında tutan bir Linux masaüstü terminalidir: açıklamalı, 
 aranabilir ve tek tıkla çalışmaya hazır. Çalıştığın yeri de saklar: oturumu, terminallerini,
 klasörlerini ve orada en son ne çalıştırdığını.
 
+**Birden çok yapay zekâ ajanıyla mı çalışıyorsun?** Claude Code, Codex ya da terminalde çalışan
+başka bir ajanı yan yana aç. Her projenin kendi oturumu olur, en çok dokuz terminali aynı anda
+görürsün, ajan seni bekleyince haberin olur. [Ayrıntısı aşağıda.](#ajanlar-yan-yana-çalıştır)
+
 ![47 saniyelik tanıtım: kayıtlı komutu çalıştırma, komut oluşturma, pencereyi bölme, oturumu yeniden açma, geciken işi işaretleme ve notu düzenleme](docs/demo.gif)
 
 [Daha net video olarak izle (MP4, 47 saniye, İngilizce)](docs/demo.mp4)
@@ -57,6 +61,8 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 - **Bitince haber verir.** Sen başka yerdeyken biten komutun sekmesinde ve oturumunda bir nokta
   çıkar. Pencere arkadaysa ve komut 10 saniyeden uzun sürdüyse masaüstü bildirimi de gelir;
   tıklayınca o terminale gidersin. Bildirim Ayarlar'dan kapatılabilir.
+- **Bekleyen ajanı gösterir.** Bakmadığın terminaldeki ajan zil çalınca sekmesinde ve oturumunda sarı
+  nokta çıkar; pencere arkadaysa masaüstü bildirimi gelir. [Ayrıntısı aşağıda.](#ajanlar-yan-yana-çalıştır)
 - **Kaçan bildirimi saklar.** Başlık çubuğundaki gelen kutusu simgesi son 100 bildirimi saati ve
   oturumuyla gösterir; program kapanınca liste silinir.
 - **Klasörü fareyle değiştirir.** Masaüstünün kendi penceresinden klasörü seç, terminal
@@ -109,6 +115,25 @@ Ayrıca:
   sekmeler, düzen ve klasörler yerindedir; kabuklar baştan başlar.
 - Komut çalışan oturum yeşile döner; işin nerede sürdüğünü görürsün.
 - Her oturumun, ortak geçmişin yanında kendi komut geçmişi de vardır.
+
+### Ajanlar: yan yana çalıştır
+
+- Her ajana bir terminal, her projeye bir oturum aç. Bir oturumda en çok 3×3 terminal yan yana durur;
+  ötekiler sekmelerinde çalışmayı sürdürür.
+- Sekme, çalışan ajanın verdiği başlığı gösterir. 10 saniyeden uzun süredir çalışan oturumlar listenin
+  başına geçer.
+- Ajan yanıtını bitirince ya da onay bekleyince zil çalarsa sekmesinde ve oturumunda sarı nokta
+  çıkar. Pencere arkadaysa masaüstü bildirimi de gelir; tıklayınca o terminale gidersin.
+- **Codex** varsayılan ayarıyla zil çalar. **Claude Code** için `~/.claude/settings.json` dosyasına
+  şunu ekle:
+
+  ```json
+  { "preferredNotifChannel": "terminal_bell" }
+  ```
+
+- Zil çalan her program aynı işareti verir. Kabuğun kendi zili, ör. sonuçsuz Tab, sayılmaz.
+- CmdNemo ajanlara görev dağıtmaz ve dosyalarını birbirinden ayırmaz. Aynı depoda birkaç ajan
+  çalıştıracaksan her birine ayrı bir `git worktree` aç.
 
 ### Notlar: metin ve yapılacaklar
 

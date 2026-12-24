@@ -38,6 +38,10 @@ pub struct Terminal {
     pub idle_since: Option<Instant>,
     /// Görünmezken bir komutu bitti ve terminale henüz bakılmadı.
     pub unseen: bool,
+    /// `unseen` işareti biten komuttan değil, çalışan programın zilinden.
+    pub waiting: bool,
+    /// Zil için en son masaüstü bildirimi.
+    pub bell_at: Option<Instant>,
 }
 
 impl Terminal {
@@ -53,6 +57,8 @@ impl Terminal {
             queued: None,
             idle_since: None,
             unseen: false,
+            waiting: false,
+            bell_at: None,
         }
     }
 

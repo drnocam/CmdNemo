@@ -74,6 +74,9 @@ actions!(
 #[action(namespace = workspace, no_json)]
 pub struct ActivateTerminal(pub usize);
 
+/// Art arda çalan ziller bu süre içinde tek masaüstü bildirimi verir.
+const BELL_GAP: Duration = Duration::from_secs(3);
+
 const CONTEXT: &str = "Workspace";
 const LEFT_WIDTH: f32 = 220.;
 const RIGHT_WIDTH: f32 = 340.;
@@ -705,6 +708,7 @@ impl Workspace {
             TerminalEvent::CommandFinished { command, took } => {
                 self.on_finished(id, command, *took, window, cx)
             }
+            TerminalEvent::Bell { command } => self.on_bell(id, command, window, cx),
             TerminalEvent::RemoteFile => notice::push(
                 window,
                 Notification::warning(tr!("image.remote"))
@@ -739,9 +743,38 @@ impl Workspace {
         let Some(session) = self.session_of(id) else {
             return;
         };
+        if self.is_watched(session, id, window) {
+            return;
+        }
         let active = window.is_window_active();
-        let shown = self.selected == Some(session.id) && session.layout.is_visible(id);
-        if active && shown {
+        let name = session.name.clone();
+        let Some(terminal) = self.terminal_mut(id) else {
+            return;
+        };
+        terminal.unseen = true;
+        terminal.waiting = false;
+        let failed = terminal.failed(cx);
+        cx.notify();
+        if active || took < LONG_COMMAND || !settings::notify_done(self.library.read(cx)) {
+            return;
+        }
+        let title = match shown_command(command) {
+            Some(line) if failed => tr!("terminal.failed_command", command = line),
+            Some(line) => tr!("terminal.finished_command", command = line),
+            None if failed => tr!("terminal.failed"),
+            None => tr!("terminal.finished"),
+        };
+        let text = format!("{name} · {}", duration(took));
+        self.notify_away(id, title, text, window, cx);
+    }
+
+    /// Bakılmayan terminalde zil çalan programı (ör. onay bekleyen ajan)
+    /// işaretler; pencere arkadaysa masaüstünde de bildirir.
+    fn on_bell(&mut self, id: i64, command: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session_of(id) else {
+            return;
+        };
+        if self.is_watched(session, id, window) {
             return;
         }
         let name = session.name.clone();
@@ -749,28 +782,42 @@ impl Workspace {
             return;
         };
         terminal.unseen = true;
-        let failed = terminal.failed(cx);
+        terminal.waiting = true;
         cx.notify();
-        if active || took < LONG_COMMAND || !settings::notify_done(self.library.read(cx)) {
+        let recent = terminal.bell_at.is_some_and(|at| at.elapsed() < BELL_GAP);
+        if recent || window.is_window_active() || !settings::notify_done(self.library.read(cx)) {
             return;
         }
-        // Boşlukla başlayan komut gizlidir; bildirimde de yazılmaz.
-        let title = match command.lines().next() {
-            Some(line) if !command.starts_with(char::is_whitespace) => {
-                let line: String = line.chars().take(80).collect();
-                if failed {
-                    tr!("terminal.failed_command", command = line)
-                } else {
-                    tr!("terminal.finished_command", command = line)
-                }
-            }
-            _ if failed => tr!("terminal.failed"),
-            _ => tr!("terminal.finished"),
+        if let Some(terminal) = self.terminal_mut(id) {
+            terminal.bell_at = Some(Instant::now());
+        }
+        let title = match shown_command(command) {
+            Some(line) => tr!("terminal.waiting_command", command = line),
+            None => tr!("terminal.waiting"),
         };
+        self.notify_away(id, title, name, window, cx);
+    }
+
+    /// Terminal ekranda ve pencere önde mi?
+    fn is_watched(&self, session: &Session, id: i64, window: &Window) -> bool {
+        window.is_window_active()
+            && self.selected == Some(session.id)
+            && session.layout.is_visible(id)
+    }
+
+    /// Tıklanınca terminale götüren masaüstü bildirimi.
+    fn notify_away(
+        &self,
+        id: i64,
+        title: SharedString,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let this = cx.weak_entity();
         notice::push(
             window,
-            Notification::info(format!("{name} · {}", duration(took)))
+            Notification::info(text)
                 .title(title)
                 .origin(self.origin(id))
                 .toast(|toast| {
@@ -1528,7 +1575,13 @@ impl Workspace {
     }
 }
 
-/// Bitti bildirimlerinin türü; her terminalin yenisi öncekinin yerine geçer.
+/// Bildirimde yazılacak komut satırı; boşlukla başlayan komut gizlidir.
+fn shown_command(command: &str) -> Option<String> {
+    let line = command.lines().next()?;
+    (!command.starts_with(char::is_whitespace)).then(|| line.chars().take(80).collect())
+}
+
+/// Bitti ve bekliyor bildirimlerinin türü; her terminalin yenisi öncekinin yerine geçer.
 struct Finished;
 
 /// Uzak dosya uyarısının türü; üst üste tıklayınca tek bildirim kalır.
