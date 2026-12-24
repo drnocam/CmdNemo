@@ -6,7 +6,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
+        menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
         popover::Popover,
         resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
@@ -454,6 +454,83 @@ impl Workspace {
             })
     }
 
+    /// Çubuğa sığmayan sekmelere kaydırmadan ulaştıran terminal listesi.
+    fn render_tab_list(cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity();
+        Button::new("tab-list")
+            .icon(IconName::ChevronDown)
+            .ghost()
+            .small()
+            .tooltip(tr!("terminal.list_hint"))
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+                let Some(session) = this.read(cx).selected_session() else {
+                    return menu;
+                };
+                let focused = session.layout.focused();
+                session
+                    .terminals
+                    .iter()
+                    .fold(menu.scrollable(true), |menu, terminal| {
+                        let id = terminal.id;
+                        let (shown, click) = (this.clone(), this.clone());
+                        menu.item(
+                            PopupMenuItem::element(move |_, cx| {
+                                Self::render_list_item(shown.read(cx), id, cx)
+                            })
+                            .accessibility_label(terminal.label(cx))
+                            .checked(focused == Some(id))
+                            .on_click(move |_, window, cx| {
+                                click.update(cx, |this, cx| this.show_terminal(id, window, cx))
+                            }),
+                        )
+                    })
+            })
+    }
+
+    fn render_list_item(&self, id: i64, cx: &App) -> Div {
+        let row = h_flex().gap_1p5().max_w(px(360.));
+        let Some((session, terminal)) = self
+            .session_of(id)
+            .and_then(|session| Some((session, session.terminal(id)?)))
+        else {
+            return row;
+        };
+        let active = session.layout.focused() == Some(id);
+        row.child(
+            div()
+                .flex_none()
+                .child(Self::status_icon(terminal, active, cx)),
+        )
+        .child(Self::number(session, id, cx))
+        .child(div().min_w_0().truncate().child(terminal.label(cx)))
+        .children(unseen_dot([terminal], cx))
+    }
+
+    /// Sekmelerin sığıp sığmadığını yerleşimden sonra ölçer. Düğme görününce
+    /// yer daralır, gizlenince açılır; bu yüzden ölçüm iki durum arasında salınmaz.
+    fn watch_overflow(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity();
+        let (scroll, shown) = (self.tabs_scroll.clone(), self.tabs_overflow);
+        canvas(
+            move |_, window, cx| {
+                let overflow = scroll.max_offset().x > px(0.5);
+                if overflow != shown {
+                    window.defer(cx, move |_, cx| {
+                        this.update(cx, |this, cx| {
+                            this.tabs_overflow = overflow;
+                            // Çubuğun genişliği değişti, etkin sekme yeniden gösterilsin.
+                            this.revealed_tab = None;
+                            cx.notify();
+                        })
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0()
+    }
+
     fn render_tabs(&self, session: &Session, cx: &mut Context<Self>) -> impl IntoElement {
         let tabs: Vec<_> = session
             .tabs()
@@ -471,14 +548,22 @@ impl Workspace {
             .border_b_1()
             .border_color(cx.theme().border)
             .child(
+                // Yer varken düğmeler son sekmenin yanında, yoksa sağda sabit durur.
                 h_flex()
-                    .id("terminal-tabs")
                     .flex_1()
                     .min_w_0()
                     .gap_1()
-                    .overflow_x_scroll()
-                    .track_scroll(&self.tabs_scroll)
-                    .children(tabs)
+                    .child(
+                        h_flex()
+                            .id("terminal-tabs")
+                            .min_w_0()
+                            .gap_1()
+                            .overflow_x_scroll()
+                            .track_scroll(&self.tabs_scroll)
+                            .children(tabs),
+                    )
+                    .child(self.watch_overflow(cx))
+                    .when(self.tabs_overflow, |el| el.child(Self::render_tab_list(cx)))
                     .child(
                         Button::new("new-terminal")
                             .icon(IconName::Plus)

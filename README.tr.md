@@ -171,6 +171,8 @@ Ayrıca:
 - Terminallerin sağ üstündeki ızgara düğmesine tıkla, kareler üzerinde gezinerek seç:
   yan yana 1×3, 2×2, en çok 3×3. Bulunduğun sekmenin terminali ilk göze geçer, öteki
   gözler boş başlar, sekmelerin sırası değişmez.
+- Sekmeler çubuğa sığmayınca *+* düğmesi sağda sabit kalır, yanında aşağı ok çıkar. Ok, oturumun
+  bütün terminallerini numarası, adı ve durumuyla listeler; seçtiğine geçersin.
 - Sekme sırasını değiştirmek için sekmeyi başka bir sekmenin üzerine sürükle.
 - Yer değiştirmek için sekmeyi ya da göz başlığını başka göze sürükle.
 - Bölünmüş terminaller, bölünme simgeli tek bir sekmede toplanır. Başka sekmeye geçince o

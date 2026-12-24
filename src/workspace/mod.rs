@@ -154,6 +154,8 @@ pub struct Workspace {
     /// Sekme çubuğunun kaydırması ve en son görünür kılınan (oturum, sekme).
     tabs_scroll: ScrollHandle,
     revealed_tab: Option<(i64, TabKey)>,
+    /// Sekmeler çubuğa sığmıyor; sekme listesi düğmesi görünür.
+    tabs_overflow: bool,
     /// Çıkış onayı ekranda; ikinci kapatma isteği yeni pencere açmaz.
     quit_asked: bool,
     show_left: bool,
@@ -241,6 +243,7 @@ impl Workspace {
             filter: None,
             tabs_scroll: ScrollHandle::new(),
             revealed_tab: None,
+            tabs_overflow: false,
             quit_asked: false,
             focus: cx.focus_handle(),
             _panels: subscriptions,
