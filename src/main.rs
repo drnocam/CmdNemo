@@ -32,6 +32,7 @@ mod password;
 mod seed;
 mod settings;
 mod shell;
+mod sound;
 mod source_editor;
 mod spec_editor;
 mod spec_form;

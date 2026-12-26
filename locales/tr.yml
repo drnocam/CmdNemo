@@ -59,6 +59,7 @@ settings:
   hint: "Ayarlar"
   update_check: "Güncellemeleri açılışta denetle"
   notify_done: "Uzun komut bitince ya da ajan seni bekleyince masaüstünde bildir"
+  notify_sound: "Masaüstü bildirimi gelince ses çal"
 
 backup:
   label: "Komutlar ve veriler"
@@ -308,7 +309,7 @@ help:
   done: "Biten komutlar"
   done_text: "Sen başka yerdeyken biten komutun sekmesinde ve oturumunda nokta çıkar. Pencere arkadaysa ve komut 10 saniyeden uzun sürdüyse masaüstü bildirimi de gelir."
   agents: "Yapay zekâ ajanları"
-  agents_text: "Claude Code ve Codex gibi ajanları ayrı terminallerde yan yana çalıştır. Bakmadığın terminaldeki program zil çalınca sekmesinde ve oturumunda sarı nokta çıkar; pencere arkadaysa masaüstü bildirimi de gelir. Claude Code'un zil çalması için ~/.claude/settings.json dosyasına \"preferredNotifChannel\": \"terminal_bell\" ekle; Codex varsayılan ayarıyla zil çalar."
+  agents_text: "Claude Code ve Codex gibi ajanları ayrı terminallerde yan yana çalıştır. Bakmadığın terminaldeki program zil çalınca sekmesinde ve oturumunda sarı nokta çıkar; pencere arkadaysa masaüstü bildirimi de gelir. Terminale bakana kadar yinelenen ziller yeniden bildirilmez. Bildirimin sesi Ayarlar'dan kapatılabilir. Claude Code'un zil çalması için ~/.claude/settings.json dosyasına \"preferredNotifChannel\": \"terminal_bell\" ekle; Codex varsayılan ayarıyla zil çalar."
   notices: "Son bildirimler"
   notices_text: "Başlık çubuğundaki gelen kutusu simgesi son 100 bildirimi saati ve oturumuyla gösterir; terminalle ilgili olana tıklayınca oraya gidersin. Kırmızı sayı, bakmadığın uyarı, hata, biten komut ve bekleyen programlardır. Program kapanınca liste silinir."
   cd: "Klasör değiştirme"

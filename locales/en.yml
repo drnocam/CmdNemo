@@ -59,6 +59,7 @@ settings:
   hint: "Settings"
   update_check: "Check for updates at startup"
   notify_done: "Desktop notification when a long command finishes or an agent waits for you"
+  notify_sound: "Play a sound with desktop notifications"
 
 backup:
   label: "Commands and data"
@@ -308,7 +309,7 @@ help:
   done: "Finished commands"
   done_text: "A dot marks the tab and session where a command finished while you were elsewhere. If the window is in the background and the command took over 10 seconds, you also get a desktop notification."
   agents: "AI agents"
-  agents_text: "Run agents such as Claude Code and Codex side by side in their own terminals. When a program rings the bell in a terminal you are not looking at, a yellow dot marks its tab and session; if the window is in the background, you also get a desktop notification. For Claude Code to ring the bell, add \"preferredNotifChannel\": \"terminal_bell\" to ~/.claude/settings.json; Codex rings it with its default settings."
+  agents_text: "Run agents such as Claude Code and Codex side by side in their own terminals. When a program rings the bell in a terminal you are not looking at, a yellow dot marks its tab and session; if the window is in the background, you also get a desktop notification. Further bells do not notify again until you look at the terminal. The notification sound can be turned off in Settings. For Claude Code to ring the bell, add \"preferredNotifChannel\": \"terminal_bell\" to ~/.claude/settings.json; Codex rings it with its default settings."
   notices: "Recent notifications"
   notices_text: "The inbox icon in the title bar lists the last 100 notifications with their time and session; click one about a terminal to go there. The red number counts warnings, errors, finished commands and waiting programs you have not looked at. The list is gone when the application closes."
   cd: "Changing folders"

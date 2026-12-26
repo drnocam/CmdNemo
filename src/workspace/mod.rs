@@ -42,7 +42,7 @@ use crate::{
     panel::{CommandPanel, PanelEvent},
     settings,
     shell::Integration,
-    spec_editor, template,
+    sound, spec_editor, template,
     terminal::{SearchOutput, TerminalEvent, TerminalView},
     theme, update,
     vault::Vault,
@@ -73,9 +73,6 @@ actions!(
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = workspace, no_json)]
 pub struct ActivateTerminal(pub usize);
-
-/// Art arda çalan ziller bu süre içinde tek masaüstü bildirimi verir.
-const BELL_GAP: Duration = Duration::from_secs(3);
 
 const CONTEXT: &str = "Workspace";
 const LEFT_WIDTH: f32 = 220.;
@@ -516,7 +513,7 @@ impl Workspace {
                 terminal.live = None;
                 terminal.queued = None;
                 terminal.idle_since = None;
-                terminal.unseen = false;
+                terminal.mark_seen();
             }
         }
         if self.selected == Some(id) {
@@ -751,8 +748,7 @@ impl Workspace {
         let Some(terminal) = self.terminal_mut(id) else {
             return;
         };
-        terminal.unseen = true;
-        terminal.waiting = false;
+        terminal.finish();
         let failed = terminal.failed(cx);
         cx.notify();
         if active || took < LONG_COMMAND || !settings::notify_done(self.library.read(cx)) {
@@ -778,18 +774,14 @@ impl Workspace {
             return;
         }
         let name = session.name.clone();
+        let away = !window.is_window_active() && settings::notify_done(self.library.read(cx));
         let Some(terminal) = self.terminal_mut(id) else {
             return;
         };
-        terminal.unseen = true;
-        terminal.waiting = true;
+        let send = terminal.ring(away);
         cx.notify();
-        let recent = terminal.bell_at.is_some_and(|at| at.elapsed() < BELL_GAP);
-        if recent || window.is_window_active() || !settings::notify_done(self.library.read(cx)) {
+        if !send {
             return;
-        }
-        if let Some(terminal) = self.terminal_mut(id) {
-            terminal.bell_at = Some(Instant::now());
         }
         let title = match shown_command(command) {
             Some(line) => tr!("terminal.waiting_command", command = line),
@@ -805,7 +797,7 @@ impl Workspace {
             && session.layout.is_visible(id)
     }
 
-    /// Tıklanınca terminale götüren masaüstü bildirimi.
+    /// Tıklanınca terminale götüren masaüstü bildirimi; ayar açıksa sesli.
     fn notify_away(
         &self,
         id: i64,
@@ -814,6 +806,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if settings::notify_sound(self.library.read(cx)) {
+            sound::play();
+        }
         let this = cx.weak_entity();
         notice::push(
             window,
@@ -840,7 +835,7 @@ impl Workspace {
         if let Some(session) = self.selected.and_then(|id| self.session_mut(id)) {
             for terminal in &mut session.terminals {
                 if session.layout.is_visible(terminal.id) {
-                    terminal.unseen = false;
+                    terminal.mark_seen();
                 }
             }
         }

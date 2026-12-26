@@ -60,7 +60,7 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
   klasörünü aç. Resimler uygulama içinde açılır.
 - **Bitince haber verir.** Sen başka yerdeyken biten komutun sekmesinde ve oturumunda bir nokta
   çıkar. Pencere arkadaysa ve komut 10 saniyeden uzun sürdüyse masaüstü bildirimi de gelir;
-  tıklayınca o terminale gidersin. Bildirim Ayarlar'dan kapatılabilir.
+  tıklayınca o terminale gidersin. Bildirim ve sesi Ayarlar'dan kapatılabilir.
 - **Bekleyen ajanı gösterir.** Bakmadığın terminaldeki ajan zil çalınca sekmesinde ve oturumunda sarı
   nokta çıkar; pencere arkadaysa masaüstü bildirimi gelir. [Ayrıntısı aşağıda.](#ajanlar-yan-yana-çalıştır)
 - **Kaçan bildirimi saklar.** Başlık çubuğundaki gelen kutusu simgesi son 100 bildirimi saati ve
@@ -123,7 +123,8 @@ Ayrıca:
 - Sekme, çalışan ajanın verdiği başlığı gösterir. 10 saniyeden uzun süredir çalışan oturumlar listenin
   başına geçer.
 - Ajan yanıtını bitirince ya da onay bekleyince zil çalarsa sekmesinde ve oturumunda sarı nokta
-  çıkar. Pencere arkadaysa masaüstü bildirimi de gelir; tıklayınca o terminale gidersin.
+  çıkar. Pencere arkadaysa masaüstü bildirimi de gelir; tıklayınca o terminale gidersin. Terminale
+  bakana kadar yinelenen ziller yeniden bildirilmez.
 - **Codex** varsayılan ayarıyla zil çalar. **Claude Code** için `~/.claude/settings.json` dosyasına
   şunu ekle:
 

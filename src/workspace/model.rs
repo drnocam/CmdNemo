@@ -40,8 +40,8 @@ pub struct Terminal {
     pub unseen: bool,
     /// `unseen` işareti biten komuttan değil, çalışan programın zilinden.
     pub waiting: bool,
-    /// Zil için en son masaüstü bildirimi.
-    pub bell_at: Option<Instant>,
+    /// Zil masaüstünde bildirildi ve terminale henüz bakılmadı.
+    pub bell_sent: bool,
 }
 
 impl Terminal {
@@ -58,8 +58,31 @@ impl Terminal {
             idle_since: None,
             unseen: false,
             waiting: false,
-            bell_at: None,
+            bell_sent: false,
         }
+    }
+
+    /// Bakılmayan terminalde zil çaldı. Masaüstünde bildirilecekse `true` döner;
+    /// ajan bekledikçe zili yinelese de terminale bakılana dek bir kez bildirilir.
+    pub fn ring(&mut self, away: bool) -> bool {
+        self.unseen = true;
+        self.waiting = true;
+        let send = away && !self.bell_sent;
+        self.bell_sent |= send;
+        send
+    }
+
+    /// Bakılmayan terminalde komut bitti; sonraki programın zili yeniden bildirilir.
+    pub fn finish(&mut self) {
+        self.unseen = true;
+        self.waiting = false;
+        self.bell_sent = false;
+    }
+
+    /// Terminale bakıldı.
+    pub fn mark_seen(&mut self) {
+        self.unseen = false;
+        self.bell_sent = false;
     }
 
     pub fn label(&self, cx: &App) -> SharedString {
@@ -388,6 +411,22 @@ mod tests {
             ..Default::default()
         });
         load(vec![row], terminals.collect()).remove(0)
+    }
+
+    #[test]
+    fn repeated_bells_are_sent_once_until_seen() {
+        let mut terminal = super::Terminal::new(1, std::path::PathBuf::new());
+        // Pencere öndeyken yalnız işaretlenir.
+        assert!(!terminal.ring(false));
+        assert!(terminal.unseen && terminal.waiting);
+        assert!(terminal.ring(true));
+        assert!(!terminal.ring(true));
+        terminal.mark_seen();
+        assert!(!terminal.unseen);
+        assert!(terminal.ring(true));
+        terminal.finish();
+        assert!(terminal.unseen && !terminal.waiting);
+        assert!(terminal.ring(true));
     }
 
     #[test]

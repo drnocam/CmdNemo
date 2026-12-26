@@ -3,7 +3,7 @@
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariant},
         h_flex,
         menu::{DropdownMenu as _, PopupMenuItem},
@@ -21,6 +21,7 @@ use crate::{
     i18n::{self, tr},
     library::{Library, now},
     notice::{self, Notification},
+    sound,
     terminal::Palette,
     theme, update,
 };
@@ -77,6 +78,13 @@ const NOTIFY_DONE: &str = "notify_done";
 /// Pencere arkadayken biten uzun komutlar masaüstünde bildirilsin mi?
 pub fn notify_done(library: &Library) -> bool {
     library.setting(NOTIFY_DONE) != Some("false")
+}
+
+const NOTIFY_SOUND: &str = "notify_sound";
+
+/// Masaüstü bildirimi gelirken ses çalsın mı?
+pub fn notify_sound(library: &Library) -> bool {
+    library.setting(NOTIFY_SOUND) != Some("false")
 }
 
 pub fn save_font_size(size: f32, library: &Entity<Library>, cx: &mut App) {
@@ -567,6 +575,23 @@ impl Render for SettingsView {
                             this.library.update(cx, |library, _| {
                                 library.set_setting(NOTIFY_DONE, *enabled)
                             });
+                            cx.notify();
+                        })),
+                ),
+            )
+            .child(
+                row(tr!("settings.notify_sound")).child(
+                    Switch::new("notify-sound")
+                        .checked(notify_sound(self.library.read(cx)))
+                        .disabled(!notify_done(self.library.read(cx)))
+                        .on_click(cx.listener(|this, enabled: &bool, _, cx| {
+                            this.library.update(cx, |library, _| {
+                                library.set_setting(NOTIFY_SOUND, *enabled)
+                            });
+                            // Açılınca nasıl duyulduğu anlaşılsın.
+                            if *enabled {
+                                sound::play();
+                            }
                             cx.notify();
                         })),
                 ),

@@ -61,7 +61,8 @@ All of it is still there after you close a session or the app.
   file or its folder. Images open inside the application.
 - **Tells you when it's done.** A dot marks the tab and session where a command finished while
   you were elsewhere. If the window is in the background and the command took over 10 seconds,
-  you also get a desktop notification; click it to go to that terminal. Can be turned off in Settings.
+  you also get a desktop notification; click it to go to that terminal.
+  The notification and its sound can be turned off in Settings.
 - **Shows which agent is waiting.** When an agent rings the bell in a terminal you are not looking at,
   a yellow dot marks its tab and session; if the window is in the background, you get a desktop
   notification. [More below.](#agents-run-them-side-by-side)
@@ -126,7 +127,8 @@ There is more:
   move to the top of the list.
 - When an agent rings the bell because it finished its answer or needs your approval, a yellow dot
   marks its tab and session. If the window is in the background, you also get a desktop
-  notification; click it to go to that terminal.
+  notification; click it to go to that terminal. Further bells do not notify again until you look
+  at the terminal.
 - **Codex** rings the bell with its default settings. For **Claude Code**, add this to
   `~/.claude/settings.json`:
 
