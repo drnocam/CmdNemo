@@ -406,9 +406,18 @@ impl TerminalView {
         self.pending = template::names(text);
     }
 
-    /// Şifreyi yapıştırır: Enter'a basılmaz, panoya ve geçmişe girmez.
-    pub fn paste_secret(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.paste_text(text, cx);
+    /// Kabuk istemde mi bekliyor? Çalışanı bildirmeyen kabukta bilinemez: `false`.
+    pub fn at_prompt(&self) -> bool {
+        self.reports_commands() && self.running.is_none()
+    }
+
+    /// Şifreyi panoya uğramadan yapıştırır; `enter` ise ardından Enter'a basar.
+    pub fn paste_secret(&mut self, text: &str, enter: bool, cx: &mut Context<Self>) {
+        let mut bytes = paste_bytes(text, self.mode().contains(TermMode::BRACKETED_PASTE));
+        if enter {
+            bytes.push(b'\r');
+        }
+        self.input(bytes, cx);
     }
 
     /// İstemde bekleyen kabuğu klasöre götürür. Yol güvenle yazılamıyorsa `false`.

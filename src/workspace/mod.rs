@@ -196,7 +196,7 @@ impl Workspace {
                 PanelEvent::FocusTerminal => this.focus_active(window, cx),
             }),
             cx.subscribe_in(&secrets, window, |this, _, event, window, cx| match event {
-                SecretsEvent::Paste(text) => this.paste_secret(text, window, cx),
+                SecretsEvent::Paste { text, enter } => this.paste_secret(text, *enter, window, cx),
             }),
             cx.subscribe_in(&ai, window, |this, _, event, window, cx| match event {
                 AiEvent::Send { command, run } => this.send(command, *run, window, cx),
@@ -252,7 +252,10 @@ impl Workspace {
             _notices: notice::watch(cx),
             _idle: idle,
             // Öne gelince görünen terminallerin "bitti" işareti kalkar.
-            _activation: cx.observe_window_activation(window, |_, _, cx| cx.notify()),
+            _activation: cx.observe_window_activation(window, |this, _, cx| {
+                this.rearm_bells();
+                cx.notify();
+            }),
         };
         // Pencere yöneticisinin kapatma isteği; başlık çubuğundaki düğme ayrıdır.
         let workspace = cx.entity().downgrade();
@@ -727,8 +730,8 @@ impl Workspace {
         }
     }
 
-    /// Bakılmayan terminalde biten komutu işaretler; pencere arkadaysa ve komut
-    /// uzun sürdüyse masaüstünde de bildirir.
+    /// Bakılmayan terminalde biten komutu işaretler; komut uzun sürdüyse
+    /// bildirir de.
     fn on_finished(
         &mut self,
         id: i64,
@@ -743,7 +746,6 @@ impl Workspace {
         if self.is_watched(session, id, window) {
             return;
         }
-        let active = window.is_window_active();
         let name = session.name.clone();
         let Some(terminal) = self.terminal_mut(id) else {
             return;
@@ -751,7 +753,7 @@ impl Workspace {
         terminal.finish();
         let failed = terminal.failed(cx);
         cx.notify();
-        if active || took < LONG_COMMAND || !settings::notify_done(self.library.read(cx)) {
+        if took < LONG_COMMAND || !settings::notify_done(self.library.read(cx)) {
             return;
         }
         let title = match shown_command(command) {
@@ -761,11 +763,11 @@ impl Workspace {
             None => tr!("terminal.finished"),
         };
         let text = format!("{name} · {}", duration(took));
-        self.notify_away(id, title, text, window, cx);
+        self.notify_terminal(id, title, text, window, cx);
     }
 
     /// Bakılmayan terminalde zil çalan programı (ör. onay bekleyen ajan)
-    /// işaretler; pencere arkadaysa masaüstünde de bildirir.
+    /// işaretler ve bildirir.
     fn on_bell(&mut self, id: i64, command: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session) = self.session_of(id) else {
             return;
@@ -774,11 +776,11 @@ impl Workspace {
             return;
         }
         let name = session.name.clone();
-        let away = !window.is_window_active() && settings::notify_done(self.library.read(cx));
+        let notify = settings::notify_done(self.library.read(cx));
         let Some(terminal) = self.terminal_mut(id) else {
             return;
         };
-        let send = terminal.ring(away);
+        let send = terminal.ring(notify);
         cx.notify();
         if !send {
             return;
@@ -787,7 +789,7 @@ impl Workspace {
             Some(line) => tr!("terminal.waiting_command", command = line),
             None => tr!("terminal.waiting"),
         };
-        self.notify_away(id, title, name, window, cx);
+        self.notify_terminal(id, title, name, window, cx);
     }
 
     /// Terminal ekranda ve pencere önde mi?
@@ -797,8 +799,9 @@ impl Workspace {
             && session.layout.is_visible(id)
     }
 
-    /// Tıklanınca terminale götüren masaüstü bildirimi; ayar açıksa sesli.
-    fn notify_away(
+    /// Tıklanınca terminale götüren bildirim; ayar açıksa sesli. Pencere öndeyse
+    /// uygulamanın içinde, arkadaysa masaüstünde görünür.
+    fn notify_terminal(
         &self,
         id: i64,
         title: SharedString,
@@ -810,21 +813,35 @@ impl Workspace {
             sound::play();
         }
         let this = cx.weak_entity();
+        let active = window.is_window_active();
         notice::push(
             window,
             Notification::info(text)
                 .title(title)
                 .origin(self.origin(id))
                 .toast(|toast| {
-                    toast
-                        .id1::<Finished>(id as usize)
-                        .system()
-                        .on_click(move |_, window, cx| {
-                            let _ = this.update(cx, |this, cx| this.reveal(id, window, cx));
-                        })
+                    let toast = toast.id1::<Finished>(id as usize);
+                    let toast = if active {
+                        toast.placement(Anchor::BottomRight)
+                    } else {
+                        toast.system()
+                    };
+                    toast.on_click(move |_, window, cx| {
+                        let _ = this.update(cx, |this, cx| this.reveal(id, window, cx));
+                    })
                 }),
             cx,
         );
+    }
+
+    /// Pencereye dönüldü ya da pencereden ayrılındı: açılmayan oturumların
+    /// sonraki zili de yeniden bildirilir. Noktaları terminale bakılana kadar kalır.
+    fn rearm_bells(&mut self) {
+        for session in &mut self.sessions {
+            for terminal in &mut session.terminals {
+                terminal.rearm();
+            }
+        }
     }
 
     /// Ekranda duran terminallerin "bitti" işaretini kaldırır.
@@ -1195,13 +1212,24 @@ impl Workspace {
     }
 
     /// Yalnız çalışan terminale yapıştırır; şifre, açılacak bir kabuk için bekletilmez.
-    fn paste_secret(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn paste_secret(
+        &mut self,
+        text: &str,
+        enter: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let live = self.active_terminal().and_then(|t| t.live.as_ref());
         let Some(view) = live.map(|live| live.view.clone()) else {
             notice::push(window, Notification::warning(tr!("vault.no_terminal")), cx);
             return;
         };
-        view.update(cx, |view, cx| view.paste_secret(text, cx));
+        // İstemde Enter, şifreyi komut diye çalıştırır ve geçmişe yazar.
+        if enter && view.read(cx).at_prompt() {
+            notice::push(window, Notification::warning(tr!("vault.not_asked")), cx);
+            return;
+        }
+        view.update(cx, |view, cx| view.paste_secret(text, enter, cx));
         self.focus_active(window, cx);
     }
 

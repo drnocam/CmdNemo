@@ -75,14 +75,14 @@ pub fn open(library: Entity<Library>, window: &mut Window, cx: &mut App) {
 
 const NOTIFY_DONE: &str = "notify_done";
 
-/// Pencere arkadayken biten uzun komutlar masaüstünde bildirilsin mi?
+/// Bakılmayan terminalde biten uzun komutlar ve çalan ziller bildirilsin mi?
 pub fn notify_done(library: &Library) -> bool {
     library.setting(NOTIFY_DONE) != Some("false")
 }
 
 const NOTIFY_SOUND: &str = "notify_sound";
 
-/// Masaüstü bildirimi gelirken ses çalsın mı?
+/// Bu bildirimler gelirken ses çalsın mı?
 pub fn notify_sound(library: &Library) -> bool {
     library.setting(NOTIFY_SOUND) != Some("false")
 }

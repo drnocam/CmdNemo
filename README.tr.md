@@ -59,10 +59,10 @@ Oturumu ya da programı kapatsan da hepsi yerinde kalır.
 - **Çıktıdaki dosyaları açar.** Dosya yoluna Ctrl+tıkla, menüden dosyayı ya da
   klasörünü aç. Resimler uygulama içinde açılır.
 - **Bitince haber verir.** Sen başka yerdeyken biten komutun sekmesinde ve oturumunda bir nokta
-  çıkar. Pencere arkadaysa ve komut 10 saniyeden uzun sürdüyse masaüstü bildirimi de gelir;
-  tıklayınca o terminale gidersin. Bildirim ve sesi Ayarlar'dan kapatılabilir.
+  çıkar. Komut 10 saniyeden uzun sürdüyse bildirim de gelir: pencere öndeyse sağ altta, arkadaysa
+  masaüstünde. Tıklayınca o terminale gidersin. Bildirim ve sesi Ayarlar'dan kapatılabilir.
 - **Bekleyen ajanı gösterir.** Bakmadığın terminaldeki ajan zil çalınca sekmesinde ve oturumunda sarı
-  nokta çıkar; pencere arkadaysa masaüstü bildirimi gelir. [Ayrıntısı aşağıda.](#ajanlar-yan-yana-çalıştır)
+  nokta çıkar ve bildirim gelir. [Ayrıntısı aşağıda.](#ajanlar-yan-yana-çalıştır)
 - **Kaçan bildirimi saklar.** Başlık çubuğundaki gelen kutusu simgesi son 100 bildirimi saati ve
   oturumuyla gösterir; program kapanınca liste silinir.
 - **Klasörü fareyle değiştirir.** Masaüstünün kendi penceresinden klasörü seç, terminal
@@ -123,8 +123,9 @@ Ayrıca:
 - Sekme, çalışan ajanın verdiği başlığı gösterir. 10 saniyeden uzun süredir çalışan oturumlar listenin
   başına geçer.
 - Ajan yanıtını bitirince ya da onay bekleyince zil çalarsa sekmesinde ve oturumunda sarı nokta
-  çıkar. Pencere arkadaysa masaüstü bildirimi de gelir; tıklayınca o terminale gidersin. Terminale
-  bakana kadar yinelenen ziller yeniden bildirilmez.
+  çıkar. Bildirim de gelir: pencere öndeyse sağ altta, arkadaysa masaüstünde; tıklayınca o terminale
+  gidersin. Aynı terminalin yinelenen zilleri, sen o terminale bakana, CmdNemo'ya dönene ya da
+  CmdNemo'dan ayrılana kadar yeniden bildirilmez.
 - **Codex** varsayılan ayarıyla zil çalar. **Claude Code** için `~/.claude/settings.json` dosyasına
   şunu ekle:
 
@@ -164,6 +165,8 @@ Ayrıca:
 
 - *Komutlar → Şifrelerim* sunucu ve hesap şifrelerini tutar. Tıklayınca etkin terminale
   yapıştırılır; Enter'a sen basarsın, pano kullanılmaz.
+- Çalıştır düğmesi şifreyi yapıştırıp Enter'a da basar. Kabuk komut beklerken şifreyi göndermez;
+  böylece şifre komut olarak çalışmaz ve geçmişe girmez.
 - Kasa parolasını ilk kullanımda sen belirlersin; hiçbir yerde saklanmaz. Unutursan kasayı
   sıfırlarsın: içindeki şifreler silinir, geri kalan her şey durur.
 - 10 dakika kullanılmayınca (bilgisayarın uykuda geçirdiği süre dahil) ve program kapanınca

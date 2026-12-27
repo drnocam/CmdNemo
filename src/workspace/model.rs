@@ -40,7 +40,7 @@ pub struct Terminal {
     pub unseen: bool,
     /// `unseen` işareti biten komuttan değil, çalışan programın zilinden.
     pub waiting: bool,
-    /// Zil masaüstünde bildirildi ve terminale henüz bakılmadı.
+    /// Zil bildirildi; terminale bakılana ya da pencere değişene dek yinelenmez.
     pub bell_sent: bool,
 }
 
@@ -62,12 +62,12 @@ impl Terminal {
         }
     }
 
-    /// Bakılmayan terminalde zil çaldı. Masaüstünde bildirilecekse `true` döner;
-    /// ajan bekledikçe zili yinelese de terminale bakılana dek bir kez bildirilir.
-    pub fn ring(&mut self, away: bool) -> bool {
+    /// Bakılmayan terminalde zil çaldı. Bildirilecekse `true` döner;
+    /// ajan bekledikçe zili yinelese de o zamana dek bir kez bildirilir.
+    pub fn ring(&mut self, notify: bool) -> bool {
         self.unseen = true;
         self.waiting = true;
-        let send = away && !self.bell_sent;
+        let send = notify && !self.bell_sent;
         self.bell_sent |= send;
         send
     }
@@ -76,6 +76,11 @@ impl Terminal {
     pub fn finish(&mut self) {
         self.unseen = true;
         self.waiting = false;
+        self.bell_sent = false;
+    }
+
+    /// Pencere öne geldi ya da arkaya geçti: nokta kalır, sonraki zil yeniden bildirilir.
+    pub fn rearm(&mut self) {
         self.bell_sent = false;
     }
 
@@ -414,10 +419,15 @@ mod tests {
     }
 
     #[test]
-    fn repeated_bells_are_sent_once_until_seen() {
+    fn repeated_bells_are_sent_once_until_return() {
         let mut terminal = super::Terminal::new(1, std::path::PathBuf::new());
-        // Pencere öndeyken yalnız işaretlenir.
+        // Bildirim kapalıyken yalnız işaretlenir.
         assert!(!terminal.ring(false));
+        assert!(terminal.unseen && terminal.waiting);
+        assert!(terminal.ring(true));
+        assert!(!terminal.ring(true));
+        // Pencereye dönüp bu terminale bakmadan ayrılmak yeter.
+        terminal.rearm();
         assert!(terminal.unseen && terminal.waiting);
         assert!(terminal.ring(true));
         assert!(!terminal.ring(true));

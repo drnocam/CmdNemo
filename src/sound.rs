@@ -1,4 +1,4 @@
-//! Masaüstü bildirimine eşlik eden kısa ses. Sistemin kendi ses dosyası,
+//! Terminal bildirimine eşlik eden kısa ses. Sistemin kendi ses dosyası,
 //! kurulu olan ilk oynatıcıyla çalınır; hiçbiri yoksa sessiz kalınır.
 
 use std::process::{Command, Stdio};

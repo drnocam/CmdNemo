@@ -148,8 +148,11 @@ fn change_password(vault: Entity<Vault>, window: &mut Window, cx: &mut App) {
 }
 
 pub enum SecretsEvent {
-    /// Etkin terminale yapıştırılacak metin.
-    Paste(Zeroizing<String>),
+    /// Metni etkin terminale yapıştırır; `enter` ise ardından Enter'a basar.
+    Paste {
+        text: Zeroizing<String>,
+        enter: bool,
+    },
 }
 
 pub struct SecretsPanel {
@@ -196,7 +199,7 @@ impl SecretsPanel {
         }
     }
 
-    fn paste(&mut self, id: i64, user: bool, cx: &mut Context<Self>) {
+    fn paste(&mut self, id: i64, user: bool, enter: bool, cx: &mut Context<Self>) {
         self.vault.update(cx, |vault, cx| vault.touch(cx));
         let Some(text) = self.vault.read(cx).secret(id).map(|secret| {
             Zeroizing::new(if user {
@@ -207,7 +210,7 @@ impl SecretsPanel {
         }) else {
             return;
         };
-        cx.emit(SecretsEvent::Paste(text));
+        cx.emit(SecretsEvent::Paste { text, enter });
     }
 
     fn confirm_delete(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
@@ -312,7 +315,18 @@ impl SecretsPanel {
                     .tooltip(tr!("vault.paste"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.paste(id, false, cx);
+                        this.paste(id, false, false, cx);
+                    })),
+            )
+            .child(
+                Button::new("secret-run")
+                    .icon(Icon::new(Lucide::Play).text_color(theme.success))
+                    .ghost()
+                    .small()
+                    .tooltip(tr!("vault.run"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.paste(id, false, true, cx);
                     })),
             )
             .child(
@@ -331,8 +345,9 @@ impl SecretsPanel {
                                 menu.when(has_user, |menu| {
                                     menu.item(PopupMenuItem::new(tr!("vault.paste_user")).on_click(
                                         move |_, _, cx| {
-                                            let _ = paste
-                                                .update(cx, |this, cx| this.paste(id, true, cx));
+                                            let _ = paste.update(cx, |this, cx| {
+                                                this.paste(id, true, false, cx)
+                                            });
                                         },
                                     ))
                                 })
@@ -354,7 +369,7 @@ impl SecretsPanel {
                             }),
                     ),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.paste(id, false, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.paste(id, false, false, cx)))
     }
 }
 

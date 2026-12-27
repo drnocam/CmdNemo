@@ -60,12 +60,12 @@ All of it is still there after you close a session or the app.
 - **Opens files from the output.** Ctrl+click a file path and choose from the menu to open the
   file or its folder. Images open inside the application.
 - **Tells you when it's done.** A dot marks the tab and session where a command finished while
-  you were elsewhere. If the window is in the background and the command took over 10 seconds,
-  you also get a desktop notification; click it to go to that terminal.
+  you were elsewhere. If the command took over 10 seconds, you also get a notification: at the
+  bottom right when the window is in front, on the desktop when it is in the background. Click it
+  to go to that terminal.
   The notification and its sound can be turned off in Settings.
 - **Shows which agent is waiting.** When an agent rings the bell in a terminal you are not looking at,
-  a yellow dot marks its tab and session; if the window is in the background, you get a desktop
-  notification. [More below.](#agents-run-them-side-by-side)
+  a yellow dot marks its tab and session and you get a notification. [More below.](#agents-run-them-side-by-side)
 - **Keeps missed messages.** The inbox icon in the title bar lists the last 100 notifications with
   their time and session, until you close the app.
 - **Changes folders with the mouse.** Choose a folder in your desktop's own dialog and the
@@ -126,9 +126,10 @@ There is more:
 - The tab shows the title the running agent sets. Sessions that have been busy for over 10 seconds
   move to the top of the list.
 - When an agent rings the bell because it finished its answer or needs your approval, a yellow dot
-  marks its tab and session. If the window is in the background, you also get a desktop
-  notification; click it to go to that terminal. Further bells do not notify again until you look
-  at the terminal.
+  marks its tab and session. You also get a notification: at the bottom right when the
+  window is in front, on the desktop when it is in the background. Click it to go to that
+  terminal. Further bells from the same terminal do not notify again until you look at it, or
+  switch to or away from CmdNemo.
 - **Codex** rings the bell with its default settings. For **Claude Code**, add this to
   `~/.claude/settings.json`:
 
@@ -169,6 +170,8 @@ There is more:
 
 - *Commands → Passwords* holds server and account passwords. Click one to paste it into the active
   terminal; you press Enter yourself, and the clipboard is not used.
+- The run button pastes the password and presses Enter too. At an empty shell prompt it sends
+  nothing, so the password does not run as a command or go into history.
 - You choose the vault password the first time. It is not stored anywhere. If you forget it, reset
   the vault: the passwords in it are deleted, everything else stays.
 - The vault locks after 10 minutes without use, time asleep included, and when the application closes.
